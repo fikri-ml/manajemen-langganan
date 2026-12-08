@@ -9,19 +9,9 @@ const NAV_ITEMS = [
         match: (path) => path === 'billing/portal',
     },
     {
-        label: 'List Produk',
-        href: '/billing/products',
-        match: (path) => path.startsWith('billing/products'),
-    },
-    {
         label: 'Checkout',
         href: '/billing/checkout',
         match: (path) => path === 'billing/checkout',
-    },
-    {
-        label: 'Status Aktivasi',
-        href: '/billing/status/INV-2026-0891',
-        match: (path) => path.startsWith('billing/status'),
     },
 ];
 

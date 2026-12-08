@@ -37,10 +37,6 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
-            'flash' => [
-                'checkoutOrder' => fn () => $request->session()->get('checkoutOrder'),
-                'success' => fn () => $request->session()->get('success'),
-            ],
             'currentPath' => $request->path(),
         ];
     }

@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Head, useForm } from '@inertiajs/react';
+import React, { useMemo, useState } from 'react';
+import { Head, router } from '@inertiajs/react';
 import { ArrowRight, Check, CreditCard, Globe, Layers, ShieldCheck } from 'lucide-react';
 import BillingLayout from '../../Layouts/BillingLayout';
 import {
@@ -18,15 +18,91 @@ function formatRupiah(amount) {
     }).format(amount);
 }
 
-export default function Checkout({ plans, paymentMethods, defaults }) {
-    const { data, setData, post, processing, errors } = useForm({
-        plan: defaults.plan || 'pro',
-        cycle: defaults.cycle || 'annual',
-        company_name: defaults.company_name || '',
-        billing_email: defaults.billing_email || '',
-        domain: defaults.domain || '',
-        payment_method: defaults.payment_method || 'autodebit',
-    });
+const DUMMY_PLANS = [
+    {
+        id: 'basic',
+        name: 'Paket Basic',
+        tagline: 'Untuk website profil perusahaan & landing page klien.',
+        monthly_price: 250000,
+        annual_price: 2500000,
+        setup_fee: 500000,
+        features: [
+            '1 Domain Website Klien Terikat',
+            'License Key & SSL Otomatis',
+            'Webhook Sync Standar',
+            'Backup Harian 7 Hari',
+        ],
+    },
+    {
+        id: 'pro',
+        name: 'Paket Pro',
+        tagline: 'Untuk aplikasi web bisnis dengan integrasi payment & SLA.',
+        monthly_price: 500000,
+        annual_price: 5000000,
+        setup_fee: 1000000,
+        recommended: true,
+        features: [
+            'Hingga 3 Subdomain Terikat',
+            'Auto-Debit & Invoice VA/QRIS',
+            'Webhook Sync Real-time + Retry',
+            'Backup Harian 30 Hari & Staging',
+        ],
+    },
+    {
+        id: 'enterprise',
+        name: 'Paket Enterprise',
+        tagline: 'Infrastruktur terisolasi dengan kapasitas tinggi & SLA 99.9%.',
+        monthly_price: 1250000,
+        annual_price: 12500000,
+        setup_fee: 2500000,
+        features: [
+            'Domain & Multi-Tenant Tanpa Batas',
+            'Dedicated Database & Instance',
+            'Custom Webhook & Audit Log Penuh',
+            'Prioritas Dukungan Teknis 24/7',
+        ],
+    },
+];
+
+const DUMMY_PAYMENT_METHODS = [
+    {
+        id: 'autodebit',
+        name: 'Auto-debit (Xendit • Kartu / E-Wallet)',
+        description: 'Perpanjangan otomatis tiap siklus tagihan tanpa risiko Grace Period.',
+    },
+    {
+        id: 'invoice_va_qris',
+        name: 'Invoice Otomatis (Virtual Account & QRIS)',
+        description: 'Tagihan diterbitkan otomatis setiap siklus dengan pembayaran VA BCA/Mandiri/BNI & QRIS.',
+    },
+];
+
+const INITIAL_CHECKOUT_FORM = {
+    plan: 'pro',
+    cycle: 'annual',
+    company_name: 'PT Maju Karya Digital',
+    billing_email: 'billing@majukarya.co.id',
+    domain: 'app.majukarya.co.id',
+    payment_method: 'autodebit',
+};
+
+export default function Checkout() {
+    const plans = DUMMY_PLANS;
+    const paymentMethods = DUMMY_PAYMENT_METHODS;
+
+    const [data, setFormData] = useState(INITIAL_CHECKOUT_FORM);
+    const [errors, setErrors] = useState({});
+    const [processing, setProcessing] = useState(false);
+
+    const setData = (field, value) => {
+        setFormData((prev) => ({ ...prev, [field]: value }));
+        setErrors((prev) => {
+            if (!prev[field]) return prev;
+            const next = { ...prev };
+            delete next[field];
+            return next;
+        });
+    };
 
     const selectedPlan = useMemo(
         () => plans.find((p) => p.id === data.plan) ?? plans[1],
@@ -42,7 +118,51 @@ export default function Checkout({ plans, paymentMethods, defaults }) {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        post('/billing/checkout');
+
+        const nextErrors = {};
+        if (!data.company_name.trim()) {
+            nextErrors.company_name = 'Nama klien / perusahaan wajib diisi.';
+        }
+        if (!data.billing_email.trim() || !data.billing_email.includes('@')) {
+            nextErrors.billing_email = 'Email billing tidak valid.';
+        }
+        if (!data.domain.trim()) {
+            nextErrors.domain = 'Domain website klien wajib diisi.';
+        }
+
+        if (Object.keys(nextErrors).length > 0) {
+            setErrors(nextErrors);
+            return;
+        }
+
+        setProcessing(true);
+        const invoiceCode = `INV-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+        const cleanDomain = data.domain.trim().replace(/^https?:\/\//i, '');
+
+        const demoOrder = {
+            invoice: invoiceCode,
+            company_name: data.company_name.trim(),
+            billing_email: data.billing_email.trim(),
+            domain: cleanDomain,
+            plan_name: selectedPlan.name,
+            cycle_label: data.cycle === 'annual' ? 'Tahunan' : 'Bulanan',
+            payment_method_label:
+                data.payment_method === 'autodebit'
+                    ? 'Auto-debit Xendit • Kartu/E-Wallet'
+                    : 'Invoice Otomatis VA/QRIS',
+            total_amount: total,
+            license_key: 'LIC-MKD-2026-8841',
+            webhook_endpoint: `https://${cleanDomain}/api/billing/webhook`,
+            created_at: '08 Des 2026, 13:50 WIB',
+        };
+
+        try {
+            window.sessionStorage.setItem('billing_demo_order', JSON.stringify(demoOrder));
+        } catch {
+            // Ignore storage restrictions
+        }
+
+        router.visit(`/billing/status/${invoiceCode}`);
     };
 
     return (
@@ -85,11 +205,10 @@ export default function Checkout({ plans, paymentMethods, defaults }) {
                                         key={cycleOpt.id}
                                         type="button"
                                         onClick={() => setData('cycle', cycleOpt.id)}
-                                        className={`rounded-none cursor-pointer px-3 py-1.5 text-xs font-bold transition-colors ${
-                                            data.cycle === cycleOpt.id
-                                                ? 'border-2 border-[#111111] bg-[#F5D547] shadow-[2px_2px_0px_#111111]'
-                                                : 'border-2 border-transparent hover:bg-[#FFFFFF]'
-                                        }`}
+                                        className={`rounded-none cursor-pointer px-3 py-1.5 text-xs font-bold transition-colors ${data.cycle === cycleOpt.id
+                                            ? 'border-2 border-[#111111] bg-[#F5D547] shadow-[2px_2px_0px_#111111]'
+                                            : 'border-2 border-transparent hover:bg-[#FFFFFF]'
+                                            }`}
                                     >
                                         {cycleOpt.label}
                                     </button>
@@ -108,11 +227,10 @@ export default function Checkout({ plans, paymentMethods, defaults }) {
                                         key={plan.id}
                                         type="button"
                                         onClick={() => setData('plan', plan.id)}
-                                        className={`rounded-none flex cursor-pointer flex-col justify-between border-2 border-[#111111] p-4 text-left transition-all ${
-                                            selected
-                                                ? 'bg-[#F5D547] shadow-[4px_4px_0px_#111111]'
-                                                : 'bg-[#FFFFFF] hover:bg-[#FDF8EE]'
-                                        }`}
+                                        className={`rounded-none flex cursor-pointer flex-col justify-between border-2 border-[#111111] p-4 text-left transition-all ${selected
+                                            ? 'bg-[#F5D547] shadow-[4px_4px_0px_#111111]'
+                                            : 'bg-[#FFFFFF] hover:bg-[#FDF8EE]'
+                                            }`}
                                     >
                                         <div>
                                             <div className="flex items-center justify-between gap-2">
@@ -152,9 +270,8 @@ export default function Checkout({ plans, paymentMethods, defaults }) {
 
                                         <div className="mt-4 pt-2">
                                             <span
-                                                className={`rounded-none block border-2 border-[#111111] py-1.5 text-center text-xs font-bold ${
-                                                    selected ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#FDF8EE]'
-                                                }`}
+                                                className={`rounded-none block border-2 border-[#111111] py-1.5 text-center text-xs font-bold ${selected ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#FDF8EE]'
+                                                    }`}
                                             >
                                                 {selected ? '✓ Paket Dipilih' : 'Pilih Paket'}
                                             </span>
@@ -227,11 +344,10 @@ export default function Checkout({ plans, paymentMethods, defaults }) {
                                 return (
                                     <label
                                         key={method.id}
-                                        className={`rounded-none flex cursor-pointer items-start gap-3 border-2 border-[#111111] p-4 transition-colors ${
-                                            selected
-                                                ? 'bg-[#7CE38B] shadow-[3px_3px_0px_#111111]'
-                                                : 'bg-[#FFFFFF] hover:bg-[#FDF8EE]'
-                                        }`}
+                                        className={`rounded-none flex cursor-pointer items-start gap-3 border-2 border-[#111111] p-4 transition-colors ${selected
+                                            ? 'bg-[#7CE38B] shadow-[3px_3px_0px_#111111]'
+                                            : 'bg-[#FFFFFF] hover:bg-[#FDF8EE]'
+                                            }`}
                                     >
                                         <input
                                             type="radio"

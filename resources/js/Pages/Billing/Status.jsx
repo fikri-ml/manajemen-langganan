@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Head } from '@inertiajs/react';
 import {
     ArrowLeft,
@@ -23,7 +23,74 @@ function formatRupiah(amount) {
     }).format(amount);
 }
 
-export default function Status({ order, stages }) {
+const DEFAULT_ORDER = {
+    invoice: 'INV-2026-0891',
+    company_name: 'PT Maju Karya Digital',
+    billing_email: 'billing@majukarya.co.id',
+    domain: 'app.majukarya.co.id',
+    plan_name: 'Paket Pro',
+    cycle_label: 'Tahunan',
+    payment_method_label: 'Auto-debit Xendit • Kartu/E-Wallet',
+    total_amount: 5000000,
+    license_key: 'LIC-MKD-2026-8841',
+    webhook_endpoint: 'https://app.majukarya.co.id/api/billing/webhook',
+    created_at: '08 Des 2026, 13:50 WIB',
+};
+
+export default function Status({ invoice = 'INV-2026-0891' }) {
+    const order = useMemo(() => {
+        try {
+            const raw = window.sessionStorage.getItem('billing_demo_order');
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.invoice === invoice) {
+                    return parsed;
+                }
+            }
+        } catch {
+            // Ignore storage restrictions
+        }
+
+        return {
+            ...DEFAULT_ORDER,
+            invoice: invoice || DEFAULT_ORDER.invoice,
+        };
+    }, [invoice]);
+
+    const stages = useMemo(
+        () => [
+            {
+                step: 1,
+                title: '1. Verifikasi Pembayaran Webhook',
+                description:
+                    'Menerima callback payment.succeeded dari gateway pembayaran & validasi signature HMAC.',
+                meta: 'Webhook Event: invoice.paid',
+            },
+            {
+                step: 2,
+                title: '2. Provisioning Instance & Database',
+                description:
+                    'Menyiapkan container aplikasi terisolasi, skema database klien, dan worker antrean.',
+                meta: 'Region: ap-southeast-1 (Jakarta)',
+            },
+            {
+                step: 3,
+                title: '3. Konfigurasi Domain & SSL',
+                description:
+                    'Binding DNS domain target, verifikasi CNAME, dan penerbitan sertifikat SSL TLS 1.3.',
+                meta: `Target: ${order.domain}`,
+            },
+            {
+                step: 4,
+                title: '4. Penerbitan License Key & Kredensial',
+                description:
+                    'Mengikat License Key ke domain terdaftar dan sinkronisasi status aktif via Webhook Sync.',
+                meta: `License: ${order.license_key}`,
+            },
+        ],
+        [order.domain, order.license_key]
+    );
+
     // 1..4 = current active stage; 5 = all 4 stages completed
     const [completedUpTo, setCompletedUpTo] = useState(2);
     const [autoRun, setAutoRun] = useState(true);

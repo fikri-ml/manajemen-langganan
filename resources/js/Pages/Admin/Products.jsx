@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import React, { useMemo, useState } from 'react';
+import { Head } from '@inertiajs/react';
 import {
     CheckCircle2,
     Package,
@@ -11,7 +11,7 @@ import {
     Sparkles,
     Trash2,
 } from 'lucide-react';
-import BillingLayout from '../../Layouts/BillingLayout';
+import AdminLayout from '../../Layouts/AdminLayout';
 import {
     BrutalBadge,
     BrutalButton,
@@ -29,6 +29,45 @@ function formatRupiah(amount) {
         maximumFractionDigits: 0,
     }).format(amount || 0);
 }
+
+function formatShortDate(date = new Date()) {
+    return new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+    }).format(date);
+}
+
+const PRODUCT_CATEGORIES = [
+    'Paket Langganan',
+    'Add-On Lisensi',
+    'Modul / Fitur',
+    'Setup & Infrastruktur',
+];
+
+const BILLING_TYPE_OPTIONS = [
+    { value: 'monthly', label: 'Bulanan' },
+    { value: 'annual', label: 'Tahunan' },
+    { value: 'one_time', label: 'Sekali Bayar (One-Time)' },
+];
+
+const BILLING_TYPE_LABELS = {
+    monthly: 'Bulanan',
+    annual: 'Tahunan',
+    one_time: 'Sekali Bayar (One-Time)',
+};
+
+const STATUS_OPTIONS = [
+    { value: 'active', label: 'Aktif' },
+    { value: 'draft', label: 'Draft' },
+    { value: 'inactive', label: 'Nonaktif' },
+];
+
+const STATUS_LABELS = {
+    active: 'Aktif',
+    draft: 'Draft',
+    inactive: 'Nonaktif',
+};
 
 const CATEGORY_PREFIX = {
     'Paket Langganan': 'PRD',
@@ -49,56 +88,174 @@ const STATUS_BADGE_VARIANT = {
     inactive: 'danger',
 };
 
-export default function Products({ products, metrics, filters, options }) {
-    const { flash = {} } = usePage().props;
+const INITIAL_PRODUCTS = [
+    {
+        id: 1,
+        sku: 'PRD-PRO-YRL',
+        name: 'Lisensi Website Klien - Paket Pro Tahunan',
+        category: 'Paket Langganan',
+        billing_type: 'annual',
+        billing_type_label: 'Tahunan',
+        price: 5000000,
+        is_unlimited_stock: true,
+        stock_quota: null,
+        status: 'active',
+        status_label: 'Aktif',
+        description:
+            'Lisensi penuh aplikasi web bisnis hingga 3 subdomain terikat, Auto-Debit, dan Webhook Sync real-time.',
+        updated_at_formatted: '08 Des 2026',
+    },
+    {
+        id: 2,
+        sku: 'PRD-BSC-MTH',
+        name: 'Lisensi Website Klien - Paket Basic Bulanan',
+        category: 'Paket Langganan',
+        billing_type: 'monthly',
+        billing_type_label: 'Bulanan',
+        price: 250000,
+        is_unlimited_stock: true,
+        stock_quota: null,
+        status: 'active',
+        status_label: 'Aktif',
+        description:
+            'Paket langganan bulanan untuk 1 domain website klien dengan SSL otomatis dan backup harian 7 hari.',
+        updated_at_formatted: '08 Des 2026',
+    },
+    {
+        id: 3,
+        sku: 'ADD-DOM-SSL',
+        name: 'Custom Domain + SSL Dedicated',
+        category: 'Add-On Lisensi',
+        billing_type: 'annual',
+        billing_type_label: 'Tahunan',
+        price: 750000,
+        is_unlimited_stock: false,
+        stock_quota: 25,
+        status: 'active',
+        status_label: 'Aktif',
+        description:
+            'Binding domain tambahan di luar kuota paket utama lengkap dengan sertifikat SSL TLS 1.3.',
+        updated_at_formatted: '08 Des 2026',
+    },
+    {
+        id: 4,
+        sku: 'MOD-WHK-PRO',
+        name: 'Modul Dedicated Webhook Sync & Audit Log',
+        category: 'Modul / Fitur',
+        billing_type: 'monthly',
+        billing_type_label: 'Bulanan',
+        price: 350000,
+        is_unlimited_stock: false,
+        stock_quota: 12,
+        status: 'active',
+        status_label: 'Aktif',
+        description:
+            'Antrean webhook khusus berlatensi rendah dengan retry otomatis dan retensi audit log 90 hari.',
+        updated_at_formatted: '08 Des 2026',
+    },
+    {
+        id: 5,
+        sku: 'SET-INF-001',
+        name: 'Biaya Setup Awal, Provisioning & Migrasi Database',
+        category: 'Setup & Infrastruktur',
+        billing_type: 'one_time',
+        billing_type_label: 'Sekali Bayar (One-Time)',
+        price: 1500000,
+        is_unlimited_stock: false,
+        stock_quota: 5,
+        status: 'draft',
+        status_label: 'Draft',
+        description:
+            'Layanan onboarding satu kali untuk provisioning instance terisolasi, DNS, dan migrasi database klien.',
+        updated_at_formatted: '08 Des 2026',
+    },
+    {
+        id: 6,
+        sku: 'ADD-STG-ENV',
+        name: 'Staging Environment & Auto-Backup Harian',
+        category: 'Setup & Infrastruktur',
+        billing_type: 'monthly',
+        billing_type_label: 'Bulanan',
+        price: 450000,
+        is_unlimited_stock: false,
+        stock_quota: 0,
+        status: 'inactive',
+        status_label: 'Nonaktif',
+        description:
+            'Lingkungan staging terpisah untuk pengujian rilis sebelum deploy ke domain produksi klien.',
+        updated_at_formatted: '08 Des 2026',
+    },
+];
 
-    // Filter state synced with query params
-    const [searchText, setSearchText] = useState(filters.search || '');
-    const [categoryFilter, setCategoryFilter] = useState(filters.category || 'all');
-    const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
+const INITIAL_FORM_DATA = {
+    name: '',
+    sku: '',
+    category: PRODUCT_CATEGORIES[0],
+    billing_type: 'annual',
+    price: '',
+    is_unlimited_stock: false,
+    stock_quota: '10',
+    status: 'active',
+    description: '',
+};
+
+export default function Products() {
+    const [products, setProducts] = useState(INITIAL_PRODUCTS);
+    const [flashSuccess, setFlashSuccess] = useState('');
+
+    // Filter state (pure client-side)
+    const [searchText, setSearchText] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState('all');
+    const [statusFilter, setStatusFilter] = useState('all');
 
     // Modal Create / Edit state
     const [formModalOpen, setFormModalOpen] = useState(false);
     const [editingProduct, setEditingProduct] = useState(null);
+    const [formData, setFormData] = useState(INITIAL_FORM_DATA);
+    const [formErrors, setFormErrors] = useState({});
 
     // Modal Delete confirmation state
     const [deleteTarget, setDeleteTarget] = useState(null);
 
-    const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
-        name: '',
-        sku: '',
-        category: options.categories[0] || 'Paket Langganan',
-        billing_type: 'annual',
-        price: '',
-        is_unlimited_stock: false,
-        stock_quota: '10',
-        status: 'active',
-        description: '',
-    });
+    const updateField = (field, value) => {
+        setFormData((prev) => ({ ...prev, [field]: value }));
+        setFormErrors((prev) => {
+            if (!prev[field]) return prev;
+            const next = { ...prev };
+            delete next[field];
+            return next;
+        });
+    };
 
-    // Debounced search + instant select filter
-    useEffect(() => {
-        const isInitialSame =
-            searchText === (filters.search || '') &&
-            categoryFilter === (filters.category || 'all') &&
-            statusFilter === (filters.status || 'all');
+    const filteredProducts = useMemo(() => {
+        const q = searchText.trim().toLowerCase();
+        return products.filter((product) => {
+            const matchesSearch =
+                q === '' ||
+                product.name.toLowerCase().includes(q) ||
+                product.sku.toLowerCase().includes(q) ||
+                product.category.toLowerCase().includes(q);
 
-        if (isInitialSame) return;
+            const matchesCategory =
+                categoryFilter === 'all' || product.category === categoryFilter;
 
-        const timer = setTimeout(() => {
-            router.get(
-                '/billing/products',
-                {
-                    search: searchText || undefined,
-                    category: categoryFilter !== 'all' ? categoryFilter : undefined,
-                    status: statusFilter !== 'all' ? statusFilter : undefined,
-                },
-                { preserveState: true, replace: true }
-            );
-        }, 250);
+            const matchesStatus =
+                statusFilter === 'all' || product.status === statusFilter;
 
-        return () => clearTimeout(timer);
-    }, [searchText, categoryFilter, statusFilter]);
+            return matchesSearch && matchesCategory && matchesStatus;
+        });
+    }, [products, searchText, categoryFilter, statusFilter]);
+
+    const metrics = useMemo(() => {
+        return {
+            total_products: products.length,
+            active_products: products.filter((p) => p.status === 'active').length,
+            total_catalog_value: products.reduce(
+                (sum, p) => sum + (Number(p.price) || 0),
+                0
+            ),
+        };
+    }, [products]);
 
     const hasActiveFilters =
         Boolean(searchText) || categoryFilter !== 'all' || statusFilter !== 'all';
@@ -107,31 +264,19 @@ export default function Products({ products, metrics, filters, options }) {
         setSearchText('');
         setCategoryFilter('all');
         setStatusFilter('all');
-        router.get('/billing/products', {}, { preserveState: true, replace: true });
     };
 
     const openCreateModal = () => {
-        clearErrors();
+        setFormErrors({});
         setEditingProduct(null);
-        reset();
-        setData({
-            name: '',
-            sku: '',
-            category: options.categories[0] || 'Paket Langganan',
-            billing_type: 'annual',
-            price: '',
-            is_unlimited_stock: false,
-            stock_quota: '10',
-            status: 'active',
-            description: '',
-        });
+        setFormData(INITIAL_FORM_DATA);
         setFormModalOpen(true);
     };
 
     const openEditModal = (product) => {
-        clearErrors();
+        setFormErrors({});
         setEditingProduct(product);
-        setData({
+        setFormData({
             name: product.name,
             sku: product.sku,
             category: product.category,
@@ -146,8 +291,8 @@ export default function Products({ products, metrics, filters, options }) {
     };
 
     const handleAutoGenerateSku = () => {
-        const prefix = CATEGORY_PREFIX[data.category] || 'PRD';
-        const cleanWords = (data.name || 'ITEM')
+        const prefix = CATEGORY_PREFIX[formData.category] || 'PRD';
+        const cleanWords = (formData.name || 'ITEM')
             .replace(/[^a-zA-Z0-9\s]/g, '')
             .trim()
             .split(/\s+/)
@@ -157,50 +302,130 @@ export default function Products({ products, metrics, filters, options }) {
                 ? (cleanWords[0].slice(0, 2) + cleanWords[1].slice(0, 1)).toUpperCase()
                 : (cleanWords[0] || 'ITM').slice(0, 3).toUpperCase().padEnd(3, 'X');
         const numPart = String(Math.floor(100 + Math.random() * 900));
-        setData('sku', `${prefix}-${codePart}-${numPart}`);
+        updateField('sku', `${prefix}-${codePart}-${numPart}`);
     };
 
     const handleSubmitProduct = (e) => {
         e.preventDefault();
-        if (editingProduct) {
-            put(`/billing/products/${editingProduct.id}`, {
-                onSuccess: () => setFormModalOpen(false),
-            });
-        } else {
-            post('/billing/products', {
-                onSuccess: () => setFormModalOpen(false),
-            });
+
+        const nextErrors = {};
+        const normalizedName = formData.name.trim();
+        const normalizedSku = formData.sku.trim().toUpperCase();
+        const parsedPrice = Number(formData.price);
+        const parsedQuota = Number(formData.stock_quota);
+
+        if (!normalizedName) {
+            nextErrors.name = 'Nama barang wajib diisi.';
         }
+
+        if (!normalizedSku) {
+            nextErrors.sku = 'Kode / SKU wajib diisi.';
+        } else {
+            const duplicateSku = products.some(
+                (item) =>
+                    item.sku.toUpperCase() === normalizedSku &&
+                    item.id !== editingProduct?.id
+            );
+            if (duplicateSku) {
+                nextErrors.sku = `SKU ${normalizedSku} sudah digunakan di katalog.`;
+            }
+        }
+
+        if (formData.price === '' || Number.isNaN(parsedPrice) || parsedPrice < 0) {
+            nextErrors.price = 'Harga harus berupa angka 0 atau lebih.';
+        }
+
+        if (!formData.is_unlimited_stock) {
+            if (
+                formData.stock_quota === '' ||
+                Number.isNaN(parsedQuota) ||
+                parsedQuota < 0
+            ) {
+                nextErrors.stock_quota = 'Kuota slot harus berupa angka 0 atau lebih.';
+            }
+        }
+
+        if (Object.keys(nextErrors).length > 0) {
+            setFormErrors(nextErrors);
+            return;
+        }
+
+        const payload = {
+            sku: normalizedSku,
+            name: normalizedName,
+            category: formData.category,
+            billing_type: formData.billing_type,
+            billing_type_label:
+                BILLING_TYPE_LABELS[formData.billing_type] || formData.billing_type,
+            price: Math.trunc(parsedPrice),
+            is_unlimited_stock: Boolean(formData.is_unlimited_stock),
+            stock_quota: formData.is_unlimited_stock ? null : Math.trunc(parsedQuota),
+            status: formData.status,
+            status_label: STATUS_LABELS[formData.status] || formData.status,
+            description: formData.description.trim(),
+            updated_at_formatted: formatShortDate(),
+        };
+
+        if (editingProduct) {
+            setProducts((prev) =>
+                prev.map((item) =>
+                    item.id === editingProduct.id ? { ...item, ...payload } : item
+                )
+            );
+            setFlashSuccess(
+                `Barang ${payload.sku} (${payload.name}) berhasil diperbarui.`
+            );
+        } else {
+            const nextId =
+                products.reduce((maxId, item) => Math.max(maxId, item.id), 0) + 1;
+            setProducts((prev) => [{ id: nextId, ...payload }, ...prev]);
+            setFlashSuccess(
+                `Barang ${payload.sku} (${payload.name}) berhasil ditambahkan ke katalog.`
+            );
+        }
+
+        setFormModalOpen(false);
     };
 
     const handleToggleStatus = (product) => {
-        router.patch(
-            `/billing/products/${product.id}/toggle-status`,
-            {},
-            { preserveScroll: true }
+        const nextStatus = product.status === 'active' ? 'inactive' : 'active';
+        const nextLabel = STATUS_LABELS[nextStatus] || nextStatus;
+
+        setProducts((prev) =>
+            prev.map((item) =>
+                item.id === product.id
+                    ? {
+                          ...item,
+                          status: nextStatus,
+                          status_label: nextLabel,
+                          updated_at_formatted: formatShortDate(),
+                      }
+                    : item
+            )
         );
+        setFlashSuccess(`Status ${product.sku} diubah menjadi ${nextLabel}.`);
     };
 
     const handleConfirmDelete = () => {
         if (!deleteTarget) return;
-        router.delete(`/billing/products/${deleteTarget.id}`, {
-            preserveScroll: true,
-            onSuccess: () => setDeleteTarget(null),
-        });
+        const { id, sku, name } = deleteTarget;
+        setProducts((prev) => prev.filter((item) => item.id !== id));
+        setDeleteTarget(null);
+        setFlashSuccess(`Barang ${sku} (${name}) telah dihapus dari katalog.`);
     };
 
     return (
-        <BillingLayout maxWidth="max-w-5xl">
+        <AdminLayout maxWidth="max-w-5xl">
             <Head title="List Produk & Item Layanan" />
 
             {/* Flash Alert */}
-            {flash.success && (
+            {flashSuccess && (
                 <div
                     role="status"
                     className="rounded-none mb-5 flex items-center gap-2.5 border-2 border-[#111111] bg-[#7CE38B] px-4 py-3 text-sm font-bold text-[#111111] shadow-[3px_3px_0px_#111111]"
                 >
                     <CheckCircle2 className="h-4 w-4 shrink-0 stroke-[2.5]" />
-                    <span>{flash.success}</span>
+                    <span>{flashSuccess}</span>
                 </div>
             )}
 
@@ -298,7 +523,10 @@ export default function Products({ products, metrics, filters, options }) {
                             onChange={(e) => setCategoryFilter(e.target.value)}
                             options={[
                                 { value: 'all', label: 'Semua Kategori' },
-                                ...options.categories.map((cat) => ({ value: cat, label: cat })),
+                                ...PRODUCT_CATEGORIES.map((cat) => ({
+                                    value: cat,
+                                    label: cat,
+                                })),
                             ]}
                             selectClassName="py-2"
                         />
@@ -312,7 +540,7 @@ export default function Products({ products, metrics, filters, options }) {
                             onChange={(e) => setStatusFilter(e.target.value)}
                             options={[
                                 { value: 'all', label: 'Semua Status' },
-                                ...options.statuses,
+                                ...STATUS_OPTIONS,
                             ]}
                             selectClassName="py-2"
                         />
@@ -334,7 +562,7 @@ export default function Products({ products, metrics, filters, options }) {
             </BrutalCard>
 
             {/* Tabel List Produk atau Empty State */}
-            {products.length === 0 ? (
+            {filteredProducts.length === 0 ? (
                 <BrutalCard shadow="lg" padding="p-8 sm:p-10">
                     <div className="mx-auto flex max-w-md flex-col items-center text-center">
                         <div className="rounded-none mb-4 flex h-14 w-14 items-center justify-center border-2 border-[#111111] bg-[#F5D547] shadow-[3px_3px_0px_#111111]">
@@ -378,7 +606,7 @@ export default function Products({ products, metrics, filters, options }) {
                                 </tr>
                             </thead>
                             <tbody className="divide-y-2 divide-[#111111] text-sm">
-                                {products.map((product) => {
+                                {filteredProducts.map((product) => {
                                     const stockEmpty =
                                         !product.is_unlimited_stock && product.stock_quota === 0;
                                     const stockLow =
@@ -515,10 +743,10 @@ export default function Products({ products, metrics, filters, options }) {
                         <BrutalInput
                             label="Nama Barang"
                             name="name"
-                            value={data.name}
-                            onChange={(e) => setData('name', e.target.value)}
+                            value={formData.name}
+                            onChange={(e) => updateField('name', e.target.value)}
                             placeholder="Lisensi Multi-Domain Starter"
-                            error={errors.name}
+                            error={formErrors.name}
                             required
                         />
 
@@ -534,8 +762,10 @@ export default function Products({ products, metrics, filters, options }) {
                                     id="sku"
                                     name="sku"
                                     type="text"
-                                    value={data.sku}
-                                    onChange={(e) => setData('sku', e.target.value.toUpperCase())}
+                                    value={formData.sku}
+                                    onChange={(e) =>
+                                        updateField('sku', e.target.value.toUpperCase())
+                                    }
                                     placeholder="PRD-STR-001"
                                     required
                                     className="rounded-none w-full border-2 border-[#111111] bg-[#FFFFFF] px-3 py-2.5 font-mono text-sm font-bold uppercase tabular-nums text-[#111111] placeholder:text-[#111111]/45 focus:bg-[#FDF8EE] focus:shadow-[3px_3px_0px_#111111] focus:outline-none"
@@ -550,9 +780,9 @@ export default function Products({ products, metrics, filters, options }) {
                                     <span>Auto</span>
                                 </button>
                             </div>
-                            {errors.sku && (
+                            {formErrors.sku && (
                                 <p className="mt-1.5 inline-block border border-[#111111] bg-[#F27D93] px-2 py-1 text-xs font-bold text-[#111111]">
-                                    {errors.sku}
+                                    {formErrors.sku}
                                 </p>
                             )}
                         </div>
@@ -562,20 +792,20 @@ export default function Products({ products, metrics, filters, options }) {
                         <BrutalSelect
                             label="Kategori"
                             name="category"
-                            value={data.category}
-                            onChange={(e) => setData('category', e.target.value)}
-                            options={options.categories}
-                            error={errors.category}
+                            value={formData.category}
+                            onChange={(e) => updateField('category', e.target.value)}
+                            options={PRODUCT_CATEGORIES}
+                            error={formErrors.category}
                             required
                         />
 
                         <BrutalSelect
                             label="Tipe Penagihan"
                             name="billing_type"
-                            value={data.billing_type}
-                            onChange={(e) => setData('billing_type', e.target.value)}
-                            options={options.billing_types}
-                            error={errors.billing_type}
+                            value={formData.billing_type}
+                            onChange={(e) => updateField('billing_type', e.target.value)}
+                            options={BILLING_TYPE_OPTIONS}
+                            error={formErrors.billing_type}
                             required
                         />
                     </div>
@@ -588,16 +818,16 @@ export default function Products({ products, metrics, filters, options }) {
                             min="0"
                             step="1000"
                             prefix="Rp"
-                            value={data.price}
-                            onChange={(e) => setData('price', e.target.value)}
+                            value={formData.price}
+                            onChange={(e) => updateField('price', e.target.value)}
                             placeholder="500000"
                             inputClassName="font-mono font-bold tabular-nums"
                             helperText={
-                                data.price !== ''
-                                    ? `Preview: ${formatRupiah(Number(data.price))}`
+                                formData.price !== ''
+                                    ? `Preview: ${formatRupiah(Number(formData.price))}`
                                     : 'Masukkan nominal dalam Rupiah penuh'
                             }
-                            error={errors.price}
+                            error={formErrors.price}
                             required
                         />
 
@@ -609,30 +839,32 @@ export default function Products({ products, metrics, filters, options }) {
                                 <label className="rounded-none flex cursor-pointer items-center gap-2.5 border-2 border-[#111111] bg-[#FDF8EE] px-3 py-2 text-xs font-bold">
                                     <input
                                         type="checkbox"
-                                        checked={data.is_unlimited_stock}
+                                        checked={formData.is_unlimited_stock}
                                         onChange={(e) =>
-                                            setData('is_unlimited_stock', e.target.checked)
+                                            updateField('is_unlimited_stock', e.target.checked)
                                         }
                                         className="rounded-none h-4 w-4 accent-[#111111]"
                                     />
                                     <span>Kuota Unlimited</span>
                                 </label>
-                                {!data.is_unlimited_stock && (
+                                {!formData.is_unlimited_stock && (
                                     <input
                                         type="number"
                                         name="stock_quota"
                                         min="0"
-                                        value={data.stock_quota}
-                                        onChange={(e) => setData('stock_quota', e.target.value)}
+                                        value={formData.stock_quota}
+                                        onChange={(e) =>
+                                            updateField('stock_quota', e.target.value)
+                                        }
                                         placeholder="Jumlah slot tersedia"
                                         className="rounded-none w-full border-2 border-[#111111] bg-[#FFFFFF] px-3.5 py-2 font-mono text-sm font-bold tabular-nums text-[#111111] focus:bg-[#FDF8EE] focus:shadow-[3px_3px_0px_#111111] focus:outline-none"
                                         required
                                     />
                                 )}
                             </div>
-                            {errors.stock_quota && (
+                            {formErrors.stock_quota && (
                                 <p className="mt-1.5 inline-block border border-[#111111] bg-[#F27D93] px-2 py-1 text-xs font-bold text-[#111111]">
-                                    {errors.stock_quota}
+                                    {formErrors.stock_quota}
                                 </p>
                             )}
                         </div>
@@ -641,10 +873,10 @@ export default function Products({ products, metrics, filters, options }) {
                     <BrutalSelect
                         label="Status Publikasi"
                         name="status"
-                        value={data.status}
-                        onChange={(e) => setData('status', e.target.value)}
-                        options={options.statuses}
-                        error={errors.status}
+                        value={formData.status}
+                        onChange={(e) => updateField('status', e.target.value)}
+                        options={STATUS_OPTIONS}
+                        error={formErrors.status}
                         required
                     />
 
@@ -659,14 +891,14 @@ export default function Products({ products, metrics, filters, options }) {
                             id="description"
                             name="description"
                             rows={3}
-                            value={data.description}
-                            onChange={(e) => setData('description', e.target.value)}
+                            value={formData.description}
+                            onChange={(e) => updateField('description', e.target.value)}
                             placeholder="Jelaskan cakupan layanan, kuota domain, atau integrasi Webhook Sync..."
                             className="rounded-none w-full border-2 border-[#111111] bg-[#FFFFFF] px-3.5 py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#111111]/45 focus:bg-[#FDF8EE] focus:shadow-[3px_3px_0px_#111111] focus:outline-none"
                         />
-                        {errors.description && (
+                        {formErrors.description && (
                             <p className="mt-1.5 inline-block border border-[#111111] bg-[#F27D93] px-2 py-1 text-xs font-bold text-[#111111]">
-                                {errors.description}
+                                {formErrors.description}
                             </p>
                         )}
                     </div>
@@ -678,8 +910,8 @@ export default function Products({ products, metrics, filters, options }) {
                         >
                             Batal
                         </BrutalButton>
-                        <BrutalButton type="submit" variant="primary" disabled={processing}>
-                            <span>{processing ? 'Menyimpan...' : 'Simpan Barang'}</span>
+                        <BrutalButton type="submit" variant="primary">
+                            <span>Simpan Barang</span>
                         </BrutalButton>
                     </div>
                 </form>
@@ -702,7 +934,7 @@ export default function Products({ products, metrics, filters, options }) {
                                 {deleteTarget.sku} — {deleteTarget.name}
                             </p>
                             <p className="mt-2 text-xs font-medium text-[#111111]/80">
-                                Tindakan ini menghapus data barang dari database katalog. Langganan aktif yang sudah terbit sebelumnya tidak ikut terhapus.
+                                Tindakan ini menghapus data barang dari daftar katalog. Langganan aktif yang sudah terbit sebelumnya tidak ikut terhapus.
                             </p>
                         </div>
 
@@ -721,6 +953,6 @@ export default function Products({ products, metrics, filters, options }) {
                     </div>
                 )}
             </BrutalModal>
-        </BillingLayout>
+        </AdminLayout>
     );
 }
