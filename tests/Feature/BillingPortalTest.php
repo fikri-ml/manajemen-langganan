@@ -7,11 +7,14 @@ use Tests\TestCase;
 
 class BillingPortalTest extends TestCase
 {
-    public function test_root_redirects_to_billing_portal(): void
+    public function test_root_renders_guest_catalog(): void
     {
         $response = $this->get('/');
 
-        $response->assertRedirect(route('billing.portal'));
+        $response->assertStatus(200);
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Guest/Catalog')
+        );
     }
 
     public function test_billing_portal_renders_ui_template(): void

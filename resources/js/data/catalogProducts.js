@@ -1,0 +1,183 @@
+export function formatRupiah(amount) {
+    return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+    }).format(amount || 0);
+}
+
+export const CATALOG_PRODUCTS = [
+    {
+        id: 1,
+        slug: 'lisensi-website-klien-paket-pro-tahunan',
+        sku: 'PRD-PRO-YRL',
+        name: 'Lisensi Website Klien - Paket Pro Tahunan',
+        category: 'Paket Langganan',
+        billing_type: 'annual',
+        billing_type_label: 'Langganan Tahunan',
+        price: 5000000,
+        price_suffix: '/ tahun',
+        stock_label: 'Unlimited',
+        status: 'active',
+        status_label: 'Tersedia',
+        accent_bg: 'bg-[#F5D547]',
+        icon_key: 'layers',
+        short_description:
+            'Lisensi penuh aplikasi web bisnis hingga 3 subdomain terikat, Auto-Debit, dan Webhook Sync real-time.',
+        full_description: [
+            'Paket Pro Tahunan dirancang untuk website bisnis dan aplikasi web klien yang membutuhkan keandalan tinggi, sinkronisasi pembayaran otomatis, serta perlindungan lisensi berbasis domain.',
+            'Setiap aktivasi menerbitkan License Key unik yang langsung terikat ke domain utama dan hingga 3 subdomain klien, lengkap dengan perpanjangan otomatis via Auto-debit Xendit atau Invoice VA/QRIS.',
+        ],
+        highlights: [
+            'Hingga 3 subdomain website klien terikat',
+            'Auto-Debit Xendit & Invoice Otomatis VA/QRIS',
+            'Webhook Sync real-time dengan retry otomatis',
+            'Backup harian retensi 30 hari & lingkungan staging',
+        ],
+    },
+    {
+        id: 2,
+        slug: 'lisensi-website-klien-paket-basic-bulanan',
+        sku: 'PRD-BSC-MTH',
+        name: 'Lisensi Website Klien - Paket Basic Bulanan',
+        category: 'Paket Langganan',
+        billing_type: 'monthly',
+        billing_type_label: 'Langganan Bulanan',
+        price: 250000,
+        price_suffix: '/ bulan',
+        stock_label: 'Unlimited',
+        status: 'active',
+        status_label: 'Tersedia',
+        accent_bg: 'bg-[#7CE38B]',
+        icon_key: 'globe',
+        short_description:
+            'Paket langganan bulanan untuk 1 domain website klien dengan SSL otomatis dan backup harian 7 hari.',
+        full_description: [
+            'Paket Basic Bulanan cocok untuk company profile, landing page produk, maupun portal informasi klien dengan biaya awal yang ringan dan fleksibel per bulan.',
+            'Sudah termasuk penerbitan sertifikat SSL TLS 1.3 otomatis, validasi License Key ringan, dan webhook notifikasi status tagihan.',
+        ],
+        highlights: [
+            '1 domain website klien terikat eksklusif',
+            'Penerbitan License Key & SSL TLS 1.3 otomatis',
+            'Webhook Sync standar untuk status langganan',
+            'Backup harian otomatis dengan retensi 7 hari',
+        ],
+    },
+    {
+        id: 3,
+        slug: 'custom-domain-ssl-dedicated',
+        sku: 'ADD-DOM-SSL',
+        name: 'Custom Domain + SSL Dedicated',
+        category: 'Add-On Lisensi',
+        billing_type: 'annual',
+        billing_type_label: 'Langganan Tahunan',
+        price: 750000,
+        price_suffix: '/ tahun',
+        stock_label: '25 Slot Tersisa',
+        status: 'active',
+        status_label: 'Tersedia',
+        accent_bg: 'bg-[#FDF8EE]',
+        icon_key: 'shield',
+        short_description:
+            'Binding domain tambahan di luar kuota paket utama lengkap dengan sertifikat SSL TLS 1.3.',
+        full_description: [
+            'Add-on Custom Domain + SSL Dedicated memungkinkan klien menghubungkan domain merek tambahan ke satu instance aplikasi tanpa harus membeli paket langganan terpisah.',
+            'Proses verifikasi DNS CNAME dan pembaruan sertifikat SSL berjalan otomatis tanpa downtime.',
+        ],
+        highlights: [
+            'Penambahan 1 custom domain di luar kuota paket utama',
+            'Sertifikat SSL Dedicated TLS 1.3 dengan auto-renewal',
+            'Verifikasi DNS & binding otomatis ke License Key aktif',
+            'Dukungan redirect HTTPS & HSTS siap pakai',
+        ],
+    },
+    {
+        id: 4,
+        slug: 'modul-dedicated-webhook-sync-audit-log',
+        sku: 'MOD-WHK-PRO',
+        name: 'Modul Dedicated Webhook Sync & Audit Log',
+        category: 'Modul / Fitur',
+        billing_type: 'monthly',
+        billing_type_label: 'Langganan Bulanan',
+        price: 350000,
+        price_suffix: '/ bulan',
+        stock_label: '12 Slot Tersisa',
+        status: 'active',
+        status_label: 'Tersedia',
+        accent_bg: 'bg-[#F79E38]',
+        icon_key: 'webhook',
+        short_description:
+            'Antrean webhook khusus berlatensi rendah dengan retry otomatis dan retensi audit log 90 hari.',
+        full_description: [
+            'Modul Dedicated Webhook Sync memberikan worker antrean terpisah untuk pengiriman event billing (invoice.paid, subscription.renewed, license.suspended) ke endpoint website klien.',
+            'Dilengkapi tanda tangan HMAC-SHA256, exponential backoff retry, dan riwayat audit log lengkap selama 90 hari.',
+        ],
+        highlights: [
+            'Worker antrean webhook dedicated berlatensi rendah',
+            'Validasi signature HMAC-SHA256 & auto-retry 5x',
+            'Retensi audit log event webhook hingga 90 hari',
+            'Panel inspeksi payload & status delivery real-time',
+        ],
+    },
+    {
+        id: 5,
+        slug: 'biaya-setup-awal-provisioning-migrasi-database',
+        sku: 'SET-INF-001',
+        name: 'Biaya Setup Awal, Provisioning & Migrasi Database',
+        category: 'Setup & Infrastruktur',
+        billing_type: 'one_time',
+        billing_type_label: 'Sekali Bayar / Setup',
+        price: 1500000,
+        price_suffix: 'sekali bayar',
+        stock_label: '5 Slot Tersisa',
+        status: 'active',
+        status_label: 'Tersedia',
+        accent_bg: 'bg-[#F5D547]',
+        icon_key: 'server',
+        short_description:
+            'Layanan onboarding satu kali untuk provisioning instance terisolasi, DNS, dan migrasi database klien.',
+        full_description: [
+            'Paket layanan onboarding satu kali yang dikerjakan langsung saat aktivasi klien baru agar website langsung siap produksi tanpa konfigurasi manual dari tim klien.',
+            'Mencakup setup container aplikasi terisolasi di region Jakarta, konfigurasi DNS & SSL, serta impor data awal.',
+        ],
+        highlights: [
+            'Provisioning container & database terisolasi (ap-southeast-1)',
+            'Konfigurasi DNS, domain target, dan sertifikat SSL',
+            'Migrasi data awal & verifikasi integritas skema',
+            'Uji coba endpoint Webhook Sync sebelum go-live',
+        ],
+    },
+    {
+        id: 6,
+        slug: 'staging-environment-auto-backup-harian',
+        sku: 'ADD-STG-ENV',
+        name: 'Staging Environment & Auto-Backup Harian',
+        category: 'Setup & Infrastruktur',
+        billing_type: 'monthly',
+        billing_type_label: 'Langganan Bulanan',
+        price: 450000,
+        price_suffix: '/ bulan',
+        stock_label: 'Tersedia by Request',
+        status: 'active',
+        status_label: 'Tersedia',
+        accent_bg: 'bg-[#7CE38B]',
+        icon_key: 'database',
+        short_description:
+            'Lingkungan staging terpisah untuk pengujian rilis sebelum deploy ke domain produksi klien.',
+        full_description: [
+            'Memberikan salinan lingkungan staging yang terpisah dari website produksi sehingga pembaruan fitur atau modul baru dapat diuji dengan aman terlebih dahulu.',
+            'Dilengkapi snapshot backup harian otomatis untuk rollback cepat kapan saja dibutuhkan.',
+        ],
+        highlights: [
+            'Subdomain staging terisolasi dengan proteksi akses',
+            'Sinkronisasi snapshot database dari produksi on-demand',
+            'Auto-backup harian dengan pemulihan 1-klik',
+            'Aman untuk pengujian webhook & simulasi tagihan',
+        ],
+    },
+];
+
+export function getProductBySlug(slug) {
+    return CATALOG_PRODUCTS.find((item) => item.slug === slug) ?? CATALOG_PRODUCTS[0];
+}

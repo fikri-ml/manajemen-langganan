@@ -3,9 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function () {
-    return redirect()->route('billing.portal');
-});
+Route::inertia('/', 'Guest/Catalog')->name('home');
 
 Route::prefix('billing')->name('billing.')->group(function () {
     Route::inertia('/portal', 'Billing/Portal')->name('portal');
@@ -23,3 +21,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
     });
     Route::inertia('/products', 'Admin/Products')->name('products.index');
 });
+
+Route::inertia('/catalog', 'Guest/Catalog')->name('guest.catalog');
+Route::get('/catalog/{slug}', function (string $slug) {
+    return Inertia::render('Guest/ProductDetail', [
+        'slug' => $slug,
+    ]);
+})->name('guest.product.detail');
