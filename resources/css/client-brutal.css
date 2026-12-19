@@ -1,0 +1,16 @@
+.client-brutalist-root {
+    --client-bg: #FDF8EE;
+    --client-surface: #FFFFFF;
+    --client-accent: #F5D547;
+    --client-success: #7CE38B;
+    --client-warning: #F79E38;
+    --client-ink: #111111;
+
+    background-color: #FDF8EE;
+    color: #111111;
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.client-brutalist-root .tabular-nums {
+    font-variant-numeric: tabular-nums;
+}

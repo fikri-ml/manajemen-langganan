@@ -1,0 +1,127 @@
+import React from 'react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ArrowRight, KeyRound } from 'lucide-react';
+import ClientLayout from '../../../Layouts/ClientLayout';
+import {
+    BrutalBadge,
+    BrutalButton,
+    BrutalCard,
+    BrutalInput,
+} from '../../../Components/Client/Brutal';
+
+export default function Login() {
+    const { data, setData, post, processing, errors } = useForm({
+        email: '',
+        password: '',
+        remember: false,
+    });
+
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        post('/client/login');
+    };
+
+    const handleDemoPortal = () => {
+        router.post('/client/demo-login');
+    };
+
+    return (
+        <ClientLayout>
+            <Head title="Login Klien" />
+
+            <header className="border-b-2 border-[#111111] bg-[#FFFFFF]">
+                <nav
+                    aria-label="Navigasi Halaman Guest"
+                    className="mx-auto flex w-full max-w-5xl items-center gap-2.5 px-4 py-3 sm:px-6"
+                >
+                    <Link
+                        href="/"
+                        className="rounded-none inline-flex items-center justify-center border-2 border-[#111111] bg-[#FFFFFF] px-4 py-1.5 text-xs font-bold text-[#111111] shadow-[3px_3px_0px_#111111] transition-all hover:translate-x-[1px] hover:translate-y-[1px] hover:bg-[#FDF8EE] hover:shadow-[2px_2px_0px_#111111] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none sm:text-sm"
+                    >
+                        Product
+                    </Link>
+                    <Link
+                        href="/client/login"
+                        className="rounded-none inline-flex items-center justify-center border-2 border-[#111111] bg-[#F5D547] px-4 py-1.5 text-xs font-bold text-[#111111] shadow-[3px_3px_0px_#111111] transition-all hover:translate-x-[1px] hover:translate-y-[1px] hover:bg-[#f2cc26] hover:shadow-[2px_2px_0px_#111111] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none sm:text-sm"
+                    >
+                        Login
+                    </Link>
+                </nav>
+            </header>
+
+            <main className="mx-auto flex w-full max-w-lg flex-1 items-center px-4 py-8 sm:px-6">
+                <div className="w-full">
+                    <BrutalCard
+                        shadow="lg"
+                        header={
+                            <div className="flex items-center justify-between">
+                                <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#111111]">
+                                    <KeyRound className="h-4 w-4 stroke-[2.2]" />
+                                    LOGIN PORTAL KLIEN
+                                </span>
+                                <BrutalBadge variant="primary">CLIENT</BrutalBadge>
+                            </div>
+                        }
+                    >
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <BrutalInput
+                                label="Email"
+                                name="email"
+                                type="email"
+                                value={data.email}
+                                onChange={(e) => setData('email', e.target.value)}
+                                placeholder="billing@perusahaan.co.id"
+                                error={errors.email}
+                                required
+                            />
+
+                            <BrutalInput
+                                label="Password"
+                                name="password"
+                                type="password"
+                                value={data.password}
+                                onChange={(e) => setData('password', e.target.value)}
+                                placeholder="••••••••"
+                                error={errors.password}
+                                required
+                            />
+
+                            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#111111]">
+                                <input
+                                    type="checkbox"
+                                    checked={data.remember}
+                                    onChange={(e) => setData('remember', e.target.checked)}
+                                    className="h-4 w-4 accent-[#111111]"
+                                />
+                                <span>Ingat sesi saya</span>
+                            </label>
+
+                            <BrutalButton
+                                type="submit"
+                                variant="primary"
+                                size="lg"
+                                fullWidth
+                                disabled={processing}
+                            >
+                                <span>{processing ? 'Memproses...' : 'Masuk'}</span>
+                                <ArrowRight className="h-4 w-4 stroke-[2.5]" />
+                            </BrutalButton>
+                        </form>
+
+                        <div className="mt-5 border-t-2 border-[#111111] pt-4">
+                            <BrutalButton
+                                type="button"
+                                variant="success"
+                                size="lg"
+                                fullWidth
+                                onClick={handleDemoPortal}
+                            >
+                                Masuk Demo Portal Klien
+                            </BrutalButton>
+                        </div>
+                    </BrutalCard>
+                </div>
+            </main>
+        </ClientLayout>
+    );
+}
