@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\CaptureAffiliateReferral;
+use App\Http\Middleware\EnsureAdminAccess;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -17,7 +19,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('dns-admin', 'dns-admin/*')
             ? '/dns-admin/login'
             : '/client/login');
+        $middleware->redirectUsersTo(fn (Request $request) => $request->is('dns-admin', 'dns-admin/*')
+            ? '/dns-admin'
+            : '/billing/portal');
+        $middleware->alias([
+            'admin.access' => EnsureAdminAccess::class,
+        ]);
         $middleware->web(append: [
+            CaptureAffiliateReferral::class,
             HandleInertiaRequests::class,
         ]);
         if ((isset($_SERVER['APP_ENV']) && $_SERVER['APP_ENV'] === 'testing') || (isset($_ENV['APP_ENV']) && $_ENV['APP_ENV'] === 'testing')) {

@@ -123,6 +123,39 @@ export default function Status({ order, canSimulatePayment = false }) {
                         </div>
                     </div>
                 </div>
+
+                {Array.isArray(order.items) && order.items.length > 0 && (
+                    <div className="mt-4 border-t-2 border-[#111111] pt-3">
+                        <div className="mb-2 font-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75">
+                            Rincian Item Invoice ({order.items.length})
+                        </div>
+                        <div className="space-y-1.5">
+                            {order.items.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="flex flex-wrap items-center justify-between gap-2 border border-[#111111] bg-[#FDF8EE] px-3 py-2 text-xs"
+                                >
+                                    <div>
+                                        <span className="font-bold text-[#111111]">
+                                            {item.product_name}
+                                        </span>{' '}
+                                        <span className="font-mono text-[#111111]/75">
+                                            ({item.duration_months} Bulan × {item.qty})
+                                        </span>
+                                        {item.license_key && (
+                                            <span className="ml-2 border border-[#111111] bg-[#7CE38B] px-1.5 py-0.5 font-mono text-[11px] font-bold">
+                                                {item.license_key}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <span className="font-mono font-bold tabular-nums text-[#111111]">
+                                        {formatRupiah(item.subtotal)}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
             </BrutalCard>
 
             {/* Instruksi Pembayaran & Simulasi Sandbox saat PENDING */}

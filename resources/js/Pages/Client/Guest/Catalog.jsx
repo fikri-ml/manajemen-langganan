@@ -73,7 +73,12 @@ export default function Catalog({ products = [] }) {
 
                                     <div className="min-w-0 flex-1">
                                         <h2 className="text-base font-bold leading-snug tracking-tight text-[#111111] sm:text-lg">
-                                            {product.name}
+                                            <Link
+                                                href={`/catalog/${product.slug}`}
+                                                className="hover:underline"
+                                            >
+                                                {product.name}
+                                            </Link>
                                         </h2>
 
                                         <p className="mt-0.5 line-clamp-1 text-xs font-medium text-[#111111]/75 sm:text-sm">

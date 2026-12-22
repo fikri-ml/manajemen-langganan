@@ -21,7 +21,7 @@ class ClientSubscriptionSeeder extends Seeder
             ['email' => 'demo.client@subsengine.test'],
             [
                 'name' => 'PT Maju Karya Digital',
-                'password' => 'demo-client-password',
+                'password' => 'password',
                 'role' => 'Member',
                 'status' => 'Active',
             ]

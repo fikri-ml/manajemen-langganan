@@ -13,12 +13,12 @@ use Modules\Administrator\Controllers\User\UserController;
 */
 
 Route::prefix('dns-admin')->group(function () {
-    Route::middleware('guest:web')->group(function () {
+    Route::middleware('guest:admin')->group(function () {
         Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
         Route::post('/login', [AuthController::class, 'login']);
     });
 
-    Route::middleware('auth:web')->group(function () {
+    Route::middleware(['auth:admin', 'admin.access'])->group(function () {
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
         Route::get('/users', [UserController::class, 'index'])->name('admin.users.index');
@@ -65,6 +65,12 @@ Route::prefix('dns-admin')->group(function () {
         Route::get('/transactions', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'index'])->name('admin.transactions.index');
         Route::match(['get', 'post'], '/transactions/search', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'index'])->name('admin.transactions.search');
         Route::post('/transactions/{transaction}/mark-paid', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'markPaid'])->name('admin.transactions.mark-paid');
+
+        // Affiliate Payout Review Routes
+        Route::get('/affiliate-payouts', [\Modules\Administrator\Controllers\AffiliatePayout\AffiliatePayoutController::class, 'index'])->name('admin.affiliate-payouts.index');
+        Route::match(['get', 'post'], '/affiliate-payouts/search', [\Modules\Administrator\Controllers\AffiliatePayout\AffiliatePayoutController::class, 'index'])->name('admin.affiliate-payouts.search');
+        Route::post('/affiliate-payouts/{payout}/mark-paid', [\Modules\Administrator\Controllers\AffiliatePayout\AffiliatePayoutController::class, 'markPaid'])->name('admin.affiliate-payouts.mark-paid');
+        Route::post('/affiliate-payouts/{payout}/reject', [\Modules\Administrator\Controllers\AffiliatePayout\AffiliatePayoutController::class, 'reject'])->name('admin.affiliate-payouts.reject');
 
         // Payment Gateway & Routing Routes
         Route::get('/payments', [\Modules\Administrator\Controllers\Payment\PaymentController::class, 'index'])->name('admin.payments.index');

@@ -82,7 +82,7 @@ class UserController extends Controller
             return redirect()->back()->with('error', 'Anda tidak memiliki hak akses (users.delete) untuk menghapus user.');
         }
 
-        if ($user->id === auth()->id()) {
+        if ($user->id === $request->user('admin')?->id) {
             return redirect()->back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
 

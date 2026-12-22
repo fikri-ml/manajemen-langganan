@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
 import AdminLayout from '../../../Layouts/AdminLayout';
 
 export default function UsersIndex({ users, filters, roles = [] }) {
     const { auth, flash } = usePage().props;
-    const isSuperAdmin = auth?.user?.is_superadmin ?? false;
-    const userPermissions = auth?.user?.permission_names || [];
+    const adminUser = auth?.admin ?? auth?.user;
+    const isSuperAdmin = adminUser?.is_superadmin ?? false;
+    const userPermissions = adminUser?.permission_names || [];
 
     const canView = isSuperAdmin || userPermissions.includes('users.view');
     const canCreate = isSuperAdmin || userPermissions.includes('users.create');
@@ -20,6 +22,7 @@ export default function UsersIndex({ users, filters, roles = [] }) {
     const [selectedUserDetail, setSelectedUserDetail] = useState(null);
     const [userToDelete, setUserToDelete] = useState(null);
     const [editingUser, setEditingUser] = useState(null);
+    const [showPassword, setShowPassword] = useState(false);
 
     const availableRoles = React.useMemo(() => {
         if (!isSuperAdmin) {
@@ -130,8 +133,14 @@ export default function UsersIndex({ users, filters, roles = [] }) {
         );
     };
 
+    const closeModal = () => {
+        setShowModal(false);
+        setShowPassword(false);
+    };
+
     const openCreateModal = () => {
         setEditingUser(null);
+        setShowPassword(false);
         reset();
         clearErrors();
         setData('role', defaultRole);
@@ -140,15 +149,16 @@ export default function UsersIndex({ users, filters, roles = [] }) {
 
     const openEditModal = (user) => {
         setEditingUser(user);
+        setShowPassword(false);
         clearErrors();
         const userRoleName = user.roles && user.roles.length > 0 ? user.roles[0].name : (user.role || defaultRole);
         setData({
-            id: user.id,
-            name: user.name,
-            email: user.email,
+            id: user.id ?? '',
+            name: user.name ?? '',
+            email: user.email ?? '',
             password: '',
-            role: userRoleName,
-            phone: user.phone || '',
+            role: userRoleName || defaultRole,
+            phone: user.phone ?? '',
             status: user.status || 'Active',
         });
         setShowModal(true);
@@ -532,107 +542,150 @@ export default function UsersIndex({ users, filters, roles = [] }) {
             )}
 
             {/* Create/Edit User Modal */}
-            {showModal && (
-                <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-                    <div className="modal-dialog modal-dialog-centered">
-                        <div className="modal-content rounded-4 border-0">
-                            <div className="modal-header">
-                                <h3 className="modal-title fw-bold text-gray-900">
-                                    {editingUser ? 'Edit User' : 'Tambah User Baru'}
-                                </h3>
-                                <button type="button" className="btn btn-icon btn-sm btn-active-light-primary rounded-circle" onClick={() => setShowModal(false)}>
-                                    <i className="ki-outline ki-cross fs-2"></i>
-                                </button>
-                            </div>
-                            <form onSubmit={handleSubmit}>
-                                <div className="modal-body">
-                                    <div className="mb-4">
-                                        <label className="form-label fw-bold text-gray-800">Nama Lengkap</label>
-                                        <input
-                                            type="text"
-                                            className={`form-control form-control-solid rounded-3 ${errors.name ? 'is-invalid' : ''}`}
-                                            value={data.name}
-                                            onChange={(e) => setData('name', e.target.value)}
-                                            required
-                                        />
-                                        {errors.name && <div className="invalid-feedback">{errors.name}</div>}
-                                    </div>
-
-                                    <div className="mb-4">
-                                        <label className="form-label fw-bold text-gray-800">Email Address</label>
-                                        <input
-                                            type="email"
-                                            className={`form-control form-control-solid rounded-3 ${errors.email ? 'is-invalid' : ''}`}
-                                            value={data.email}
-                                            onChange={(e) => setData('email', e.target.value)}
-                                            required
-                                        />
-                                        {errors.email && <div className="invalid-feedback">{errors.email}</div>}
-                                    </div>
-
-                                    <div className="mb-4">
-                                        <label className="form-label fw-bold text-gray-800">
-                                            Password {editingUser && <span className="text-muted fw-normal">(Kosongkan jika tidak diubah)</span>}
-                                        </label>
-                                        <input
-                                            type="password"
-                                            className={`form-control form-control-solid rounded-3 ${errors.password ? 'is-invalid' : ''}`}
-                                            value={data.password}
-                                            onChange={(e) => setData('password', e.target.value)}
-                                            required={!editingUser}
-                                        />
-                                        {errors.password && <div className="invalid-feedback">{errors.password}</div>}
-                                    </div>
-
-                                    <div className="row g-3 mb-4">
-                                        <div className="col-md-6">
-                                            <label className="form-label fw-bold text-gray-800">Role Akses (RBAC)</label>
-                                            <select
-                                                className={`form-select form-select-solid rounded-3 ${errors.role ? 'is-invalid' : ''}`}
-                                                value={data.role}
-                                                onChange={(e) => setData('role', e.target.value)}
-                                            >
-                                                {availableRoles.map((r) => (
-                                                    <option key={r.id} value={r.name}>{r.name}</option>
-                                                ))}
-                                            </select>
-                                            {errors.role && <div className="invalid-feedback">{errors.role}</div>}
-                                        </div>
-                                        <div className="col-md-6">
-                                            <label className="form-label fw-bold text-gray-800">Status</label>
-                                            <select
-                                                className="form-select form-select-solid rounded-3"
-                                                value={data.status}
-                                                onChange={(e) => setData('status', e.target.value)}
-                                            >
-                                                <option value="Active">Active</option>
-                                                <option value="Inactive">Inactive</option>
-                                            </select>
-                                        </div>
-                                    </div>
-
-                                    <div className="mb-4">
-                                        <label className="form-label fw-bold text-gray-800">Nomor WhatsApp / HP</label>
-                                        <input
-                                            type="text"
-                                            className="form-control form-control-solid rounded-3"
-                                            placeholder="+6281234567890"
-                                            value={data.phone}
-                                            onChange={(e) => setData('phone', e.target.value)}
-                                        />
-                                    </div>
-                                </div>
-                                <div className="modal-footer">
-                                    <button type="button" className="btn btn-light rounded-3" onClick={() => setShowModal(false)}>Batal</button>
-                                    <button type="submit" className="btn btn-primary fw-bold rounded-3" disabled={processing}>
-                                        {processing ? 'Menyimpan...' : 'Simpan User'}
+            {showModal &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                    <div
+                        className="modal fade show d-block"
+                        role="dialog"
+                        aria-modal="true"
+                        onClick={closeModal}
+                        style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1055 }}
+                    >
+                        <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+                            <div className="modal-content rounded-4 border-0" style={{ pointerEvents: 'auto' }}>
+                                <div className="modal-header">
+                                    <h3 className="modal-title fw-bold text-gray-900">
+                                        {editingUser ? 'Edit User' : 'Tambah User Baru'}
+                                    </h3>
+                                    <button type="button" className="btn btn-icon btn-sm btn-active-light-primary rounded-circle" onClick={closeModal}>
+                                        <i className="ki-outline ki-cross fs-2"></i>
                                     </button>
                                 </div>
-                            </form>
+                                <form onSubmit={handleSubmit}>
+                                    <div className="modal-body">
+                                        <div className="mb-4">
+                                            <label htmlFor="user-modal-name" className="form-label fw-bold text-gray-800">Nama Lengkap</label>
+                                            <input
+                                                id="user-modal-name"
+                                                name="name"
+                                                type="text"
+                                                autoComplete="off"
+                                                className={`form-control form-control-solid rounded-3 ${errors.name ? 'is-invalid' : ''}`}
+                                                value={data.name ?? ''}
+                                                onChange={(e) => setData('name', e.target.value)}
+                                                disabled={processing}
+                                                required
+                                            />
+                                            {errors.name && <div className="invalid-feedback">{errors.name}</div>}
+                                        </div>
+
+                                        <div className="mb-4">
+                                            <label htmlFor="user-modal-email" className="form-label fw-bold text-gray-800">Email Address</label>
+                                            <input
+                                                id="user-modal-email"
+                                                name="email"
+                                                type="email"
+                                                autoComplete="off"
+                                                className={`form-control form-control-solid rounded-3 ${errors.email ? 'is-invalid' : ''}`}
+                                                value={data.email ?? ''}
+                                                onChange={(e) => setData('email', e.target.value)}
+                                                disabled={processing}
+                                                required
+                                            />
+                                            {errors.email && <div className="invalid-feedback">{errors.email}</div>}
+                                        </div>
+
+                                        <div className="mb-4">
+                                            <label htmlFor="user-modal-password" className="form-label fw-bold text-gray-800">
+                                                Password {editingUser && <span className="text-muted fw-normal">(Kosongkan jika tidak diubah)</span>}
+                                            </label>
+                                            <div className="input-group">
+                                                <input
+                                                    id="user-modal-password"
+                                                    name="password"
+                                                    type={showPassword ? 'text' : 'password'}
+                                                    autoComplete="new-password"
+                                                    placeholder={editingUser ? 'Kosongkan jika tidak diubah' : 'Minimal 8 karakter'}
+                                                    className={`form-control form-control-solid rounded-start-3 ${errors.password ? 'is-invalid' : ''}`}
+                                                    value={data.password ?? ''}
+                                                    onChange={(e) => setData('password', e.target.value)}
+                                                    disabled={processing}
+                                                    required={!editingUser}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-light border border-gray-300 rounded-end-3 px-3"
+                                                    onClick={() => setShowPassword((prev) => !prev)}
+                                                    disabled={processing}
+                                                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                                                >
+                                                    <i className={`ki-outline ${showPassword ? 'ki-eye-slash' : 'ki-eye'} fs-4 text-gray-600`}></i>
+                                                </button>
+                                            </div>
+                                            {errors.password && <div className="invalid-feedback d-block">{errors.password}</div>}
+                                        </div>
+
+                                        <div className="row g-3 mb-4">
+                                            <div className="col-md-6">
+                                                <label htmlFor="user-modal-role" className="form-label fw-bold text-gray-800">Role Akses (RBAC)</label>
+                                                <select
+                                                    id="user-modal-role"
+                                                    name="role"
+                                                    className={`form-select form-select-solid rounded-3 ${errors.role ? 'is-invalid' : ''}`}
+                                                    value={data.role ?? defaultRole}
+                                                    onChange={(e) => setData('role', e.target.value)}
+                                                    disabled={processing}
+                                                >
+                                                    {availableRoles.map((r) => (
+                                                        <option key={r.id} value={r.name}>{r.name}</option>
+                                                    ))}
+                                                </select>
+                                                {errors.role && <div className="invalid-feedback">{errors.role}</div>}
+                                            </div>
+                                            <div className="col-md-6">
+                                                <label htmlFor="user-modal-status" className="form-label fw-bold text-gray-800">Status</label>
+                                                <select
+                                                    id="user-modal-status"
+                                                    name="status"
+                                                    className="form-select form-select-solid rounded-3"
+                                                    value={data.status ?? 'Active'}
+                                                    onChange={(e) => setData('status', e.target.value)}
+                                                    disabled={processing}
+                                                >
+                                                    <option value="Active">Active</option>
+                                                    <option value="Inactive">Inactive</option>
+                                                </select>
+                                            </div>
+                                        </div>
+
+                                        <div className="mb-4">
+                                            <label htmlFor="user-modal-phone" className="form-label fw-bold text-gray-800">Nomor WhatsApp / HP</label>
+                                            <input
+                                                id="user-modal-phone"
+                                                name="phone"
+                                                type="text"
+                                                autoComplete="off"
+                                                className="form-control form-control-solid rounded-3"
+                                                placeholder="+6281234567890"
+                                                value={data.phone ?? ''}
+                                                onChange={(e) => setData('phone', e.target.value)}
+                                                disabled={processing}
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="modal-footer">
+                                        <button type="button" className="btn btn-light rounded-3" onClick={closeModal}>Batal</button>
+                                        <button type="submit" className="btn btn-primary fw-bold rounded-3" disabled={processing}>
+                                            {processing ? 'Menyimpan...' : 'Simpan User'}
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
                         </div>
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
         </AdminLayout>
     );
 }

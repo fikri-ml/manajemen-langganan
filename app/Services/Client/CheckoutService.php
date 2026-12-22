@@ -2,22 +2,26 @@
 
 namespace App\Services\Client;
 
+use App\Models\Cart;
 use App\Models\ClientLicense;
 use App\Models\ClientSubscription;
 use App\Models\PaymentMethod;
 use App\Models\SubscriptionProduct;
 use App\Models\Transaction;
+use App\Models\TransactionItem;
 use App\Models\User;
 use App\Services\Payment\PaymentGatewayManager;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class CheckoutService
 {
     public function __construct(
-        protected PaymentGatewayManager $paymentGatewayManager
+        protected PaymentGatewayManager $paymentGatewayManager,
+        protected AffiliateService $affiliateService
     ) {}
 
     /**
@@ -102,11 +106,191 @@ class CheckoutService
     }
 
     /**
+     * Process cart-backed checkout: compute authoritative totals from DB cart_items,
+     * create ClientSubscription(s), Transaction, TransactionItem(s), and clear cart atomically.
+     *
+     * @return array{subscription: ClientSubscription, subscriptions: array<int, ClientSubscription>, transaction: Transaction}
+     */
+    public function checkoutFromCart(array $data, User $user): array
+    {
+        return DB::transaction(function () use ($data, $user) {
+            $cart = Cart::query()
+                ->with(['items.product'])
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $cart || $cart->items->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'cart' => 'Keranjang belanja Anda kosong. Silakan tambahkan minimal 1 produk sebelum checkout.',
+                ]);
+            }
+
+            $method = PaymentMethod::query()
+                ->with('provider')
+                ->where('id', $data['payment_method_id'])
+                ->where('is_active', true)
+                ->firstOrFail();
+
+            $domain = $this->normalizeDomain($data['target_domain']);
+            $clientName = trim($data['client_name']);
+            $billingEmail = trim($data['billing_email']);
+            $autoRenew = (bool) ($data['auto_renew'] ?? false);
+
+            $rawReferralCode = trim((string) ($data['referral_code'] ?? ''));
+            $affiliate = null;
+            if ($rawReferralCode !== '') {
+                $affiliate = $this->affiliateService->findValidByCode($rawReferralCode);
+                if (! $affiliate) {
+                    throw ValidationException::withMessages([
+                        'referral_code' => 'Kode affiliate tidak valid atau akun affiliate tidak aktif.',
+                    ]);
+                }
+                if ($this->affiliateService->isSelfReferral($affiliate, $user)) {
+                    throw ValidationException::withMessages([
+                        'referral_code' => AffiliateService::SELF_REFERRAL_MESSAGE,
+                    ]);
+                }
+            }
+
+            $baseAmount = 0.0;
+            $preparedLines = [];
+
+            foreach ($cart->items as $cartItem) {
+                $product = SubscriptionProduct::query()
+                    ->where('id', $cartItem->subscription_product_id)
+                    ->where('is_active', true)
+                    ->first();
+
+                if (! $product) {
+                    throw ValidationException::withMessages([
+                        'cart' => 'Salah satu produk di keranjang sudah tidak aktif. Silakan perbarui keranjang Anda.',
+                    ]);
+                }
+
+                $months = $this->normalizeDuration($cartItem->duration_months);
+                $qty = max(1, (int) $cartItem->qty);
+                $unitPrice = $this->getPriceForDuration($product, $months);
+                $setupFee = (float) ($product->setup_fee ?? 0);
+                $lineSubtotal = ($unitPrice + $setupFee) * $qty;
+
+                $baseAmount += $lineSubtotal;
+                $preparedLines[] = [
+                    'product' => $product,
+                    'months' => $months,
+                    'qty' => $qty,
+                    'unit_price' => $unitPrice,
+                    'setup_fee' => $setupFee,
+                    'subtotal' => $lineSubtotal,
+                ];
+            }
+
+            $feeAmount = 0.0;
+            if ($method->fee_bearer === 'DONOR') {
+                $feeAmount = (float) $method->fee_flat + round($baseAmount * ((float) $method->fee_percent / 100), 2);
+            }
+            $totalAmount = $baseAmount + $feeAmount;
+
+            $subscriptions = [];
+            foreach ($preparedLines as $line) {
+                $subscriptions[] = ClientSubscription::create([
+                    'user_id' => $user->id,
+                    'subscription_product_id' => $line['product']->id,
+                    'client_name' => $clientName,
+                    'billing_email' => $billingEmail,
+                    'target_domain' => $domain,
+                    'duration_months' => $line['months'],
+                    'amount' => $line['unit_price'] * $line['qty'],
+                    'setup_fee' => $line['setup_fee'] * $line['qty'],
+                    'status' => ClientSubscription::STATUS_PENDING,
+                    'auto_renew' => $autoRenew,
+                ]);
+            }
+
+            $primarySubscription = $subscriptions[0];
+            $invoiceNumber = 'INV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6));
+            $notesSummary = collect($preparedLines)
+                ->map(fn ($line) => "{$line['product']->name} ({$line['months']} bln x{$line['qty']})")
+                ->implode(', ');
+
+            $transaction = Transaction::create([
+                'transaction_number' => $invoiceNumber,
+                'donor_id' => $user->id,
+                'client_subscription_id' => $primarySubscription->id,
+                'affiliate_id' => $affiliate?->id,
+                'referral_code_used' => $affiliate?->referral_code,
+                'payment_method_id' => $method->id,
+                'payment_provider_id' => $method->payment_provider_id,
+                'donor_name' => $clientName,
+                'donor_email' => $billingEmail,
+                'amount' => $baseAmount,
+                'unique_code' => 0,
+                'fee_amount' => $feeAmount,
+                'total_amount' => $totalAmount,
+                'payment_status' => 'PENDING',
+                'expired_at' => now()->addHours(24),
+                'notes' => "Checkout Keranjang: {$notesSummary} - {$domain}",
+            ]);
+
+            foreach ($preparedLines as $index => $line) {
+                TransactionItem::create([
+                    'transaction_id' => $transaction->id,
+                    'client_subscription_id' => $subscriptions[$index]->id,
+                    'subscription_product_id' => $line['product']->id,
+                    'product_name' => $line['product']->name,
+                    'duration_months' => $line['months'],
+                    'qty' => $line['qty'],
+                    'unit_price' => $line['unit_price'],
+                    'setup_fee' => $line['setup_fee'],
+                    'subtotal' => $line['subtotal'],
+                ]);
+            }
+
+            if ($affiliate) {
+                $this->affiliateService->recordCommissionForTransaction($transaction, $affiliate, $user);
+            }
+
+            try {
+                $this->paymentGatewayManager->processTransaction($transaction, $method, [
+                    'return_url' => route('client.billing.status', ['invoice' => $invoiceNumber]),
+                ]);
+            } catch (Throwable $e) {
+                $transaction->update([
+                    'payment_status' => 'PENDING',
+                    'provider_reference' => 'SANDBOX-' . $invoiceNumber,
+                    'payment_instructions' => [
+                        'type' => $method->payment_category_id,
+                        'title' => $method->name,
+                        'account_number' => $method->account_number,
+                        'account_holder' => $method->account_holder,
+                        'note' => 'Mode Sandbox: Gunakan tombol Simulasi Tandai Lunas untuk menguji aktivasi otomatis.',
+                    ],
+                ]);
+            }
+
+            $transaction->refresh();
+
+            if ($transaction->payment_status === 'PAID') {
+                $this->activateSubscriptionFromTransaction($transaction);
+            }
+
+            // Clear user's cart after order & items are safely persisted
+            $cart->items()->delete();
+
+            return [
+                'subscription' => $primarySubscription->fresh(['product', 'license']),
+                'subscriptions' => collect($subscriptions)->map(fn ($sub) => $sub->fresh(['product', 'license']))->all(),
+                'transaction' => $transaction->fresh(['paymentMethod', 'items']),
+            ];
+        });
+    }
+
+    /**
      * Process checkout: create ClientSubscription (PENDING), Transaction, and invoke PaymentGatewayManager.
      *
      * @return array{subscription: ClientSubscription, transaction: Transaction}
      */
-    public function checkout(array $data, ?User $user = null): array
+    public function checkout(array $data, User $user): array
     {
         return DB::transaction(function () use ($data, $user) {
             $product = SubscriptionProduct::query()
@@ -213,48 +397,69 @@ class CheckoutService
                 ]);
             }
 
-            $subscription = ClientSubscription::query()
-                ->where('id', $transaction->client_subscription_id)
-                ->firstOrFail();
+            $transaction->loadMissing(['items']);
 
-            if (! $wasAlreadyPaid || $subscription->status !== ClientSubscription::STATUS_ACTIVE) {
-                $months = max(1, (int) $subscription->duration_months);
-                $baseDate = ($subscription->status === ClientSubscription::STATUS_ACTIVE
-                    && $subscription->expires_at
-                    && $subscription->expires_at->isFuture())
-                    ? $subscription->expires_at->copy()
-                    : now();
-
-                $expiresAt = $baseDate->copy()->addMonths($months);
-                $graceEndsAt = $expiresAt->copy()->addDays(7);
-
-                $subscription->update([
-                    'status' => ClientSubscription::STATUS_ACTIVE,
-                    'starts_at' => $subscription->starts_at ?? now(),
-                    'expires_at' => $expiresAt,
-                    'grace_ends_at' => $graceEndsAt,
-                ]);
+            $subscriptionIds = $transaction->items->pluck('client_subscription_id')->filter()->unique()->values();
+            if ($subscriptionIds->isEmpty() && $transaction->client_subscription_id) {
+                $subscriptionIds = collect([$transaction->client_subscription_id]);
             }
 
-            $license = ClientLicense::query()
-                ->where('client_subscription_id', $subscription->id)
-                ->first();
+            $subscriptions = ClientSubscription::query()
+                ->whereIn('id', $subscriptionIds)
+                ->get();
 
-            if (! $license) {
-                $license = ClientLicense::create([
-                    'client_subscription_id' => $subscription->id,
-                    'license_key' => ClientLicense::generateUniqueKey(),
-                    'bound_domain' => $subscription->target_domain,
-                    'status' => ClientLicense::STATUS_ACTIVE,
-                ]);
-            } elseif ($license->status !== ClientLicense::STATUS_ACTIVE) {
-                $license->update(['status' => ClientLicense::STATUS_ACTIVE]);
+            if ($subscriptions->isEmpty()) {
+                abort(404, 'Langganan untuk transaksi ini tidak ditemukan.');
             }
+
+            $primarySubscription = null;
+            $primaryLicense = null;
+
+            foreach ($subscriptions as $subscription) {
+                if (! $wasAlreadyPaid || $subscription->status !== ClientSubscription::STATUS_ACTIVE) {
+                    $months = max(1, (int) $subscription->duration_months);
+                    $baseDate = ($subscription->status === ClientSubscription::STATUS_ACTIVE
+                        && $subscription->expires_at
+                        && $subscription->expires_at->isFuture())
+                        ? $subscription->expires_at->copy()
+                        : now();
+
+                    $expiresAt = $baseDate->copy()->addMonths($months);
+                    $graceEndsAt = $expiresAt->copy()->addDays(7);
+
+                    $subscription->update([
+                        'status' => ClientSubscription::STATUS_ACTIVE,
+                        'starts_at' => $subscription->starts_at ?? now(),
+                        'expires_at' => $expiresAt,
+                        'grace_ends_at' => $graceEndsAt,
+                    ]);
+                }
+
+                $license = ClientLicense::query()
+                    ->where('client_subscription_id', $subscription->id)
+                    ->first();
+
+                if (! $license) {
+                    $license = ClientLicense::create([
+                        'client_subscription_id' => $subscription->id,
+                        'license_key' => ClientLicense::generateUniqueKey(),
+                        'bound_domain' => $subscription->target_domain,
+                        'status' => ClientLicense::STATUS_ACTIVE,
+                    ]);
+                } elseif ($license->status !== ClientLicense::STATUS_ACTIVE) {
+                    $license->update(['status' => ClientLicense::STATUS_ACTIVE]);
+                }
+
+                $primarySubscription ??= $subscription;
+                $primaryLicense ??= $license;
+            }
+
+            $this->affiliateService->approveCommissionForTransaction($transaction);
 
             return [
                 'transaction' => $transaction->fresh(),
-                'subscription' => $subscription->fresh(['product']),
-                'license' => $license->fresh(),
+                'subscription' => $primarySubscription->fresh(['product']),
+                'license' => $primaryLicense->fresh(),
             ];
         });
     }

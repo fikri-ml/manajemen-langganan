@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Client;
 use App\Http\Controllers\Controller;
 use App\Models\ClientSubscription;
 use App\Models\Transaction;
+use App\Services\Client\AffiliateService;
 use App\Services\Client\CheckoutService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,7 +15,8 @@ use Inertia\Response;
 class PortalController extends Controller
 {
     public function __construct(
-        protected CheckoutService $checkoutService
+        protected CheckoutService $checkoutService,
+        protected AffiliateService $affiliateService
     ) {}
 
     /**
@@ -115,6 +117,7 @@ class PortalController extends Controller
             ],
             'subscription' => $subscriptionPayload,
             'invoices' => $invoices,
+            'affiliate' => $this->affiliateService->getDashboardSummary($user),
         ]);
     }
 

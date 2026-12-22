@@ -4,23 +4,75 @@ namespace App\Http\Controllers\Client;
 
 use App\Http\Controllers\Controller;
 use App\Models\ClientSubscription;
+use App\Models\RegistrationOtp;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\Client\AffiliateService;
+use App\Services\Client\CartService;
+use App\Services\Client\RegistrationOtpService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class ClientAuthController extends Controller
 {
+    public function __construct(
+        protected CartService $cartService,
+        protected AffiliateService $affiliateService,
+        protected RegistrationOtpService $registrationOtpService
+    ) {}
     /**
      * Show client login page.
      */
     public function showLoginForm(): Response
     {
-        return Inertia::render('Client/Auth/Login');
+        return Inertia::render('Client/Auth/Login', [
+            'canRegister' => true,
+            'canDemoLogin' => app()->environment(['local', 'testing', 'staging']),
+        ]);
+    }
+
+    /**
+     * Show client registration page.
+     */
+    public function showRegisterForm(Request $request): Response
+    {
+        $pendingOtp = null;
+        $otpId = $request->session()->get('pending_register_otp_id');
+
+        if (is_string($otpId) && $otpId !== '') {
+            $record = RegistrationOtp::query()
+                ->where('id', $otpId)
+                ->whereNull('verified_at')
+                ->where('expires_at', '>', now())
+                ->first();
+
+            if ($record) {
+                $cooldown = $record->resend_available_at && $record->resend_available_at->isFuture()
+                    ? max(0, (int) now()->diffInSeconds($record->resend_available_at, false))
+                    : 0;
+
+                $pendingOtp = [
+                    'otp_id' => $record->id,
+                    'email' => $record->email,
+                    'phone' => $record->phone,
+                    'channel' => $record->channel,
+                    'cooldown_seconds' => $cooldown,
+                ];
+            } else {
+                $request->session()->forget('pending_register_otp_id');
+            }
+        }
+
+        return Inertia::render('Client/Auth/Register', [
+            'canDemoLogin' => app()->environment(['local', 'testing', 'staging']),
+            'pendingOtp' => $pendingOtp,
+        ]);
     }
 
     /**
@@ -28,8 +80,8 @@ class ClientAuthController extends Controller
      */
     public function demoLogin(Request $request): RedirectResponse
     {
-        if (Auth::check()) {
-            return redirect()->route('client.billing.portal');
+        if (Auth::guard('web')->check()) {
+            return redirect()->intended($this->resolvePostLoginRedirect($request));
         }
 
         if (! app()->environment(['local', 'testing', 'staging'])) {
@@ -46,11 +98,15 @@ class ClientAuthController extends Controller
             ]
         );
 
-        Auth::login($user);
+        $guestSessionId = $request->session()->getId();
+
+        Auth::guard('web')->login($user);
         $request->session()->regenerate();
+        $this->cartService->mergeGuestCartToUser($guestSessionId, $user);
+        $this->affiliateService->ensureForUser($user);
         $this->linkGuestSubscriptionsToUser($user);
 
-        return redirect()->route('client.billing.portal');
+        return redirect()->intended($this->resolvePostLoginRedirect($request));
     }
 
     /**
@@ -67,15 +123,17 @@ class ClientAuthController extends Controller
             'password.required' => 'Password wajib diisi.',
         ]);
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        $guestSessionId = $request->session()->getId();
+
+        if (! Auth::guard('web')->attempt($credentials, $request->boolean('remember'))) {
             throw ValidationException::withMessages([
                 'email' => 'Email atau password tidak sesuai.',
             ]);
         }
 
-        $user = Auth::user();
+        $user = Auth::guard('web')->user();
         if ($user && method_exists($user, 'isActive') && ! $user->isActive()) {
-            Auth::logout();
+            Auth::guard('web')->logout();
             throw ValidationException::withMessages([
                 'email' => 'Akun Anda sedang dinonaktifkan.',
             ]);
@@ -83,43 +141,174 @@ class ClientAuthController extends Controller
 
         $request->session()->regenerate();
 
+        $this->cartService->mergeGuestCartToUser($guestSessionId, $user);
+        $this->affiliateService->ensureForUser($user);
         $this->linkGuestSubscriptionsToUser($user);
 
-        return redirect()->intended(route('client.billing.portal'));
+        return redirect()->intended($this->resolvePostLoginRedirect($request));
     }
 
     /**
-     * Register a new client/member account and link existing guest subscriptions by email.
+     * Step 1 of registration: validate user data and dispatch OTP via Email or WhatsApp.
      */
-    public function register(Request $request): RedirectResponse
+    public function requestRegisterOtp(Request $request): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email',
+            'phone' => 'required|string|min:9|max:30',
             'password' => 'required|string|min:8|confirmed',
+            'channel' => 'nullable|in:email,whatsapp',
+            'redirect' => 'nullable|string|max:255',
         ], [
             'name.required' => 'Nama lengkap / perusahaan wajib diisi.',
             'email.required' => 'Email wajib diisi.',
             'email.unique' => 'Email sudah terdaftar. Silakan masuk.',
+            'phone.required' => 'Nomor WhatsApp / HP wajib diisi untuk verifikasi OTP.',
+            'phone.min' => 'Nomor WhatsApp / HP minimal 9 karakter.',
             'password.required' => 'Password wajib diisi.',
             'password.min' => 'Password minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi password tidak cocok.',
         ]);
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => $validated['password'],
-            'role' => 'Member',
-            'status' => 'Active',
+        $channel = (string) ($validated['channel'] ?? 'email');
+        $result = $this->registrationOtpService->requestOtp($validated, $channel);
+        $record = $result['record'];
+
+        $request->session()->put('pending_register_otp_id', $record->id);
+
+        $payload = [
+            'message' => $channel === 'whatsapp'
+                ? 'Kode OTP telah dikirim ke nomor WhatsApp Anda.'
+                : 'Kode OTP telah dikirim ke email Anda.',
+            'otp_id' => $record->id,
+            'email' => $record->email,
+            'phone' => $record->phone,
+            'channel' => $record->channel,
+            'cooldown_seconds' => $result['cooldown_seconds'],
+            'expires_in' => $result['expires_in'],
+            'debug_otp' => $result['debug_otp'],
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json($payload);
+        }
+
+        return redirect()->back()->with('success', $payload['message']);
+    }
+
+    /**
+     * Resend registration OTP after cooldown expires.
+     */
+    public function resendRegisterOtp(Request $request): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'otp_id' => 'required|string',
         ]);
 
-        Auth::login($user);
-        $request->session()->regenerate();
+        $result = $this->registrationOtpService->resendOtp($validated['otp_id']);
+        $record = $result['record'];
 
+        $payload = [
+            'message' => 'Kode OTP baru telah dikirim ulang.',
+            'otp_id' => $record->id,
+            'cooldown_seconds' => $result['cooldown_seconds'],
+            'expires_in' => $result['expires_in'],
+            'debug_otp' => $result['debug_otp'],
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json($payload);
+        }
+
+        return redirect()->back()->with('success', $payload['message']);
+    }
+
+    /**
+     * Step 2 of registration: verify OTP, create & activate member account, merge cart & affiliate.
+     */
+    public function verifyRegisterOtp(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'otp_id' => 'required|string',
+            'otp_code' => 'required|digits:6',
+        ], [
+            'otp_code.required' => 'Kode OTP 6 digit wajib diisi.',
+            'otp_code.digits' => 'Kode OTP harus terdiri dari 6 digit angka.',
+        ]);
+
+        $record = $this->registrationOtpService->verifyOtp(
+            $validated['otp_id'],
+            $validated['otp_code']
+        );
+
+        $data = $record->payload ?? [];
+        $guestSessionId = $request->session()->getId();
+
+        $user = DB::transaction(function () use ($data) {
+            if (User::where('email', $data['email'] ?? '')->exists()) {
+                throw ValidationException::withMessages([
+                    'otp_code' => 'Email sudah terdaftar. Silakan masuk melalui halaman login.',
+                ]);
+            }
+
+            $user = User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'phone' => $data['phone'] ?? null,
+                'password' => $data['password_hash'],
+                'role' => 'Member',
+                'status' => 'Active',
+            ]);
+
+            $user->forceFill(['email_verified_at' => now()])->save();
+
+            return $user;
+        });
+
+        Auth::guard('web')->login($user);
+        $request->session()->regenerate();
+        $request->session()->forget('pending_register_otp_id');
+
+        $this->cartService->mergeGuestCartToUser($guestSessionId, $user);
+        $this->affiliateService->ensureForUser($user);
         $this->linkGuestSubscriptionsToUser($user);
 
-        return redirect()->route('client.billing.portal');
+        return redirect()->intended($this->resolveRedirectTarget((string) ($data['redirect'] ?? '')));
+    }
+
+    /**
+     * Legacy direct registration endpoint is guarded by OTP verification.
+     */
+    public function register(Request $request): RedirectResponse
+    {
+        throw ValidationException::withMessages([
+            'otp_code' => 'Verifikasi OTP wajib diselesaikan sebelum mengaktifkan akun.',
+        ]);
+    }
+
+    /**
+     * Resolve safe internal redirect path after login/register, defaulting to client portal.
+     */
+    protected function resolvePostLoginRedirect(Request $request): string
+    {
+        return $this->resolveRedirectTarget((string) $request->input('redirect', ''));
+    }
+
+    protected function resolveRedirectTarget(string $rawRedirect): string
+    {
+        $redirect = trim($rawRedirect);
+
+        if (
+            $redirect !== ''
+            && str_starts_with($redirect, '/')
+            && ! str_starts_with($redirect, '//')
+            && ! str_starts_with($redirect, '/dns-admin')
+        ) {
+            return $redirect;
+        }
+
+        return route('client.billing.portal');
     }
 
     /**
@@ -127,8 +316,7 @@ class ClientAuthController extends Controller
      */
     public function logout(Request $request): RedirectResponse
     {
-        Auth::logout();
-        $request->session()->invalidate();
+        Auth::guard('web')->logout();
         $request->session()->regenerateToken();
 
         return redirect('/');

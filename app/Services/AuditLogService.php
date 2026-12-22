@@ -18,7 +18,7 @@ class AuditLogService
         ?array $before = null,
         ?array $after = null
     ): void {
-        $user = Auth::user();
+        $user = Auth::guard('admin')->user() ?? Auth::user();
 
         AuditLog::create([
             'user_id' => $user?->id,

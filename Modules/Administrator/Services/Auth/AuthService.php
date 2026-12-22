@@ -35,7 +35,13 @@ class AuthService
             ]);
         }
 
-        if (! Auth::guard('web')->attempt($credentials, $remember)) {
+        if (! $user->canAccessAdminPanel()) {
+            throw ValidationException::withMessages([
+                'email' => __('Akun Anda tidak memiliki hak akses ke Admin Console.'),
+            ]);
+        }
+
+        if (! Auth::guard('admin')->attempt($credentials, $remember)) {
             throw ValidationException::withMessages([
                 'password' => __('Password yang Anda masukkan salah.'),
             ]);
@@ -55,8 +61,7 @@ class AuthService
      */
     public function logout(): void
     {
-        Auth::guard('web')->logout();
-        session()->invalidate();
+        Auth::guard('admin')->logout();
         session()->regenerateToken();
     }
 }

@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowRight, KeyRound } from 'lucide-react';
+import { ArrowRight, KeyRound, Lock, UserPlus } from 'lucide-react';
 import ClientLayout from '../../../Layouts/ClientLayout';
 import {
     BrutalBadge,
@@ -8,13 +8,25 @@ import {
     BrutalCard,
     BrutalInput,
 } from '../../../Components/Client/Brutal';
+import { getPendingCheckout } from '../../../Utils/checkoutIntent';
 
-export default function Login() {
+export default function Login({ canRegister = true, canDemoLogin = true }) {
+    const [pendingCheckout, setPendingCheckout] = useState(null);
+
     const { data, setData, post, processing, errors } = useForm({
         email: '',
         password: '',
         remember: false,
+        redirect: '',
     });
+
+    useEffect(() => {
+        const pending = getPendingCheckout();
+        if (pending) {
+            setPendingCheckout(pending);
+            setData('redirect', pending.href || '');
+        }
+    }, []);
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -22,7 +34,9 @@ export default function Login() {
     };
 
     const handleDemoPortal = () => {
-        router.post('/client/demo-login');
+        router.post('/client/demo-login', {
+            redirect: pendingCheckout?.href || '',
+        });
     };
 
     return (
@@ -64,6 +78,18 @@ export default function Login() {
                         }
                     >
                         <form onSubmit={handleSubmit} className="space-y-4">
+                            {pendingCheckout && (
+                                <div className="border-2 border-[#111111] bg-[#FDF8EE] p-3 text-xs font-medium text-[#111111]">
+                                    <div className="mb-1 flex items-center gap-1.5 font-mono font-bold uppercase">
+                                        <Lock className="h-3.5 w-3.5 stroke-[2.5]" />
+                                        <span>Melanjutkan Checkout</span>
+                                    </div>
+                                    Login untuk melanjutkan checkout{' '}
+                                    <strong>{pendingCheckout.productName || 'Produk Pilihan'}</strong> (
+                                    <strong>{pendingCheckout.duration || 1} Bulan</strong>).
+                                </div>
+                            )}
+
                             <BrutalInput
                                 label="Email"
                                 name="email"
@@ -108,17 +134,33 @@ export default function Login() {
                             </BrutalButton>
                         </form>
 
-                        <div className="mt-5 border-t-2 border-[#111111] pt-4">
-                            <BrutalButton
-                                type="button"
-                                variant="success"
-                                size="lg"
-                                fullWidth
-                                onClick={handleDemoPortal}
-                            >
-                                Masuk Demo Portal Klien
-                            </BrutalButton>
-                        </div>
+                        {(canRegister || canDemoLogin) && (
+                            <div className="mt-5 space-y-2.5 border-t-2 border-[#111111] pt-4">
+                                {canRegister && (
+                                    <BrutalButton
+                                        href="/client/register"
+                                        variant="neutral"
+                                        size="lg"
+                                        fullWidth
+                                    >
+                                        <UserPlus className="h-4 w-4 stroke-[2.3]" />
+                                        <span>Buat Akun Baru</span>
+                                    </BrutalButton>
+                                )}
+
+                                {canDemoLogin && (
+                                    <BrutalButton
+                                        type="button"
+                                        variant="success"
+                                        size="lg"
+                                        fullWidth
+                                        onClick={handleDemoPortal}
+                                    >
+                                        Masuk Demo Portal Klien
+                                    </BrutalButton>
+                                )}
+                            </div>
+                        )}
                     </BrutalCard>
                 </div>
             </main>

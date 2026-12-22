@@ -43,7 +43,7 @@ class UserService
      */
     public function update(User $user, array $data): bool
     {
-        if (! empty($data['password'])) {
+        if (isset($data['password']) && is_string($data['password']) && $data['password'] !== '') {
             $data['password'] = Hash::make($data['password']);
         } else {
             unset($data['password']);

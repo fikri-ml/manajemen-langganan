@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Transaction extends Model
 {
@@ -15,6 +17,8 @@ class Transaction extends Model
         'transaction_number',
         'donor_id',
         'client_subscription_id',
+        'affiliate_id',
+        'referral_code_used',
         'payment_method_id',
         'payment_provider_id',
         'donor_name',
@@ -54,6 +58,21 @@ class Transaction extends Model
     public function clientSubscription(): BelongsTo
     {
         return $this->belongsTo(ClientSubscription::class, 'client_subscription_id');
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(TransactionItem::class, 'transaction_id');
+    }
+
+    public function affiliate(): BelongsTo
+    {
+        return $this->belongsTo(Affiliate::class, 'affiliate_id');
+    }
+
+    public function affiliateCommission(): HasOne
+    {
+        return $this->hasOne(AffiliateCommission::class, 'transaction_id');
     }
 
     public function paymentMethod(): BelongsTo

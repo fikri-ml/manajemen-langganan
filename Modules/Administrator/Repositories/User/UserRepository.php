@@ -17,7 +17,7 @@ class UserRepository
     {
         $query = User::with('roles');
 
-        if (! auth()->user()?->isSuperAdmin()) {
+        if (! auth('admin')->user()?->isSuperAdmin()) {
             $query->whereDoesntHave('roles', function ($rq) {
                 $rq->where('is_superadmin', true)->orWhere('slug', 'superadmin');
             })->where(function ($q) {

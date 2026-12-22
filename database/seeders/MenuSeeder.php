@@ -82,6 +82,13 @@ class MenuSeeder extends Seeder
                         'icon' => 'ki-outline ki-credit-cart',
                         'order' => 2,
                     ],
+                    [
+                        'name' => 'Pencairan Affiliate',
+                        'slug' => 'affiliate-payouts',
+                        'route' => 'admin.affiliate-payouts.index',
+                        'icon' => 'ki-outline ki-wallet',
+                        'order' => 3,
+                    ],
                 ],
             ],
             [

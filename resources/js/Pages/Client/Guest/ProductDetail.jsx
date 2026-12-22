@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import {
     Layers,
     Server,
     ShieldCheck,
+    ShoppingCart,
     Webhook,
 } from 'lucide-react';
 import GuestLayout from '../../../Layouts/Client/GuestLayout';
+import ClientLoginModal from '../../../Components/Client/ClientLoginModal';
 import { formatRupiah } from '../../../Utils/general';
+import { savePendingCheckout } from '../../../Utils/checkoutIntent';
 
 const CATEGORY_META = {
     'Paket Langganan': { bg: 'bg-[#F5D547]', Icon: Layers },
@@ -61,9 +64,62 @@ export default function ProductDetail({ product }) {
     const selectedDuration =
         durationOptions.find((opt) => opt.months === selectedMonths) || durationOptions[0];
 
-    const checkoutHref = `/billing/checkout?product=${encodeURIComponent(
-        product.slug
-    )}&duration=${selectedDuration.months}`;
+    const { auth } = usePage().props;
+    const isAuthenticated = Boolean(auth?.member ?? auth?.user);
+    const [loginModalOpen, setLoginModalOpen] = useState(false);
+    const [addingToCart, setAddingToCart] = useState(false);
+    const [addedFeedback, setAddedFeedback] = useState(false);
+
+    const checkoutHref = '/billing/checkout';
+
+    const checkoutIntent = {
+        productSlug: product.slug,
+        productName: product.name,
+        duration: selectedDuration.months,
+        href: checkoutHref,
+    };
+
+    const handleAddToCart = () => {
+        setAddingToCart(true);
+        router.post(
+            '/cart/items',
+            {
+                subscription_product_id: product.id,
+                duration_months: selectedDuration.months,
+                qty: 1,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setAddedFeedback(true);
+                    setTimeout(() => setAddedFeedback(false), 1800);
+                },
+                onFinish: () => setAddingToCart(false),
+            }
+        );
+    };
+
+    const handleCheckout = () => {
+        router.post(
+            '/cart/items',
+            {
+                subscription_product_id: product.id,
+                duration_months: selectedDuration.months,
+                qty: 1,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    if (isAuthenticated) {
+                        router.visit(checkoutHref);
+                        return;
+                    }
+                    savePendingCheckout(checkoutIntent);
+                    setLoginModalOpen(true);
+                },
+            }
+        );
+    };
 
     const descriptionParagraphs = useMemo(() => {
         if (!product.description) return [];
@@ -158,13 +214,29 @@ export default function ProductDetail({ product }) {
                         </div>
                     </div>
 
-                    <div className="mt-5">
-                        <Link
-                            href={checkoutHref}
-                            className="rounded-none inline-flex w-full items-center justify-center border-2 border-[#111111] bg-[#F5D547] px-6 py-3 text-sm font-bold text-[#111111] shadow-[4px_4px_0px_#111111] transition-all hover:translate-x-[1px] hover:translate-y-[1px] hover:bg-[#f2cc26] hover:shadow-[3px_3px_0px_#111111] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none"
+                    <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <button
+                            type="button"
+                            disabled={addingToCart}
+                            onClick={handleAddToCart}
+                            className="rounded-none inline-flex w-full cursor-pointer items-center justify-center gap-2 border-2 border-[#111111] bg-[#FFFFFF] px-5 py-3 text-sm font-bold text-[#111111] shadow-[4px_4px_0px_#111111] transition-all hover:translate-x-[1px] hover:translate-y-[1px] hover:bg-[#FDF8EE] hover:shadow-[3px_3px_0px_#111111] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none disabled:opacity-60"
                         >
-                            Checkout
-                        </Link>
+                            <ShoppingCart className="h-4 w-4 stroke-[2.3]" />
+                            <span>
+                                {addedFeedback
+                                    ? 'Masuk Keranjang ✓'
+                                    : addingToCart
+                                      ? 'Menambah...'
+                                      : '+ Keranjang'}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleCheckout}
+                            className="rounded-none inline-flex w-full cursor-pointer items-center justify-center border-2 border-[#111111] bg-[#F5D547] px-6 py-3 text-sm font-bold text-[#111111] shadow-[4px_4px_0px_#111111] transition-all hover:translate-x-[1px] hover:translate-y-[1px] hover:bg-[#f2cc26] hover:shadow-[3px_3px_0px_#111111] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none"
+                        >
+                            Checkout Sekarang
+                        </button>
                     </div>
                 </div>
             </div>
@@ -189,6 +261,12 @@ export default function ProductDetail({ product }) {
                     </ul>
                 )}
             </section>
+
+            <ClientLoginModal
+                open={loginModalOpen}
+                onClose={() => setLoginModalOpen(false)}
+                checkoutIntent={checkoutIntent}
+            />
         </GuestLayout>
     );
 }

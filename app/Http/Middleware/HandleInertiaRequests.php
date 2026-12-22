@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Menu;
+use App\Services\Client\CartService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -36,31 +37,82 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        $user = $request->user();
+        $isAdminRoute = $request->is('dns-admin', 'dns-admin/*');
+        $adminUser = $request->user('admin');
+        $memberUser = $request->user('web');
 
         return [
             ...parent::share($request),
             'appName' => config('app.name'),
             'auth' => [
-                'user' => $user ? [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'role' => $user->role,
-                    'phone' => $user->phone,
-                    'avatar' => $user->avatar,
-                    'status' => $user->status,
-                    'is_superadmin' => $user->isSuperAdmin(),
-                    'permissions' => $user->getPermissionIds(),
-                    'permission_names' => $user->getPermissionNames(),
-                ] : null,
-                'menus' => $user ? $this->getNavigationMenus($user) : [],
+                'user' => $isAdminRoute
+                    ? ($adminUser ? $this->formatUser($adminUser, true) : null)
+                    : ($memberUser ? $this->formatUser($memberUser, false) : null),
+                'admin' => $adminUser ? $this->formatUser($adminUser, true) : null,
+                'member' => $memberUser ? $this->formatUser($memberUser, false) : null,
+                'menus' => ($isAdminRoute && $adminUser) ? $this->getNavigationMenus($adminUser) : [],
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
+            'cart' => fn () => $this->resolveSharedCart($request),
         ];
+    }
+
+    /**
+     * Format user payload for Inertia shared auth props.
+     */
+    protected function formatUser($user, bool $includeRbac): array
+    {
+        $payload = [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => $user->role,
+            'phone' => $user->phone,
+            'avatar' => $user->avatar,
+            'status' => $user->status,
+        ];
+
+        if ($includeRbac) {
+            $payload['is_superadmin'] = $user->isSuperAdmin();
+            $payload['permissions'] = $user->getPermissionIds();
+            $payload['permission_names'] = $user->getPermissionNames();
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Share client cart summary on public/client routes.
+     */
+    protected function resolveSharedCart(Request $request): array
+    {
+        if ($request->is('dns-admin', 'dns-admin/*')) {
+            return [
+                'id' => null,
+                'items_count' => 0,
+                'total_qty' => 0,
+                'subtotal_amount' => 0.0,
+                'items' => [],
+            ];
+        }
+
+        try {
+            $cartService = app(CartService::class);
+            $cart = $cartService->findCart($request->user('web'), $request->session()->getId());
+
+            return $cartService->formatCart($cart);
+        } catch (\Throwable) {
+            return [
+                'id' => null,
+                'items_count' => 0,
+                'total_qty' => 0,
+                'subtotal_amount' => 0.0,
+                'items' => [],
+            ];
+        }
     }
 
     /**

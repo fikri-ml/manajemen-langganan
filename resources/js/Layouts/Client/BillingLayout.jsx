@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Layers } from 'lucide-react';
+import { Layers, ShoppingCart } from 'lucide-react';
 import ClientLayout from '../ClientLayout';
+import CartDrawer from '../../Components/Client/CartDrawer';
 
 const NAV_ITEMS = [
     {
@@ -18,7 +19,9 @@ const NAV_ITEMS = [
 
 export default function BillingLayout({ children, maxWidth = 'max-w-4xl' }) {
     const page = usePage();
-    const { auth } = page.props;
+    const { auth, cart } = page.props;
+    const cartQty = cart?.total_qty || 0;
+    const [cartOpen, setCartOpen] = useState(false);
     const currentPath =
         page.props.currentPath ??
         (page.url || '').split('?')[0].replace(/^\/+/, '');
@@ -61,7 +64,15 @@ export default function BillingLayout({ children, maxWidth = 'max-w-4xl' }) {
                                 </Link>
                             );
                         })}
-                        {auth?.user && (
+                        <button
+                            type="button"
+                            onClick={() => setCartOpen(true)}
+                            className="rounded-none inline-flex cursor-pointer items-center gap-1.5 border-2 border-[#111111] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold tracking-tight text-[#111111] transition-colors hover:bg-[#FDF8EE] sm:px-3.5 sm:text-sm"
+                        >
+                            <ShoppingCart className="h-4 w-4 stroke-[2.2]" />
+                            <span>Keranjang ({cartQty})</span>
+                        </button>
+                        {(auth?.member ?? auth?.user) && (
                             <button
                                 type="button"
                                 onClick={() => router.post('/billing/logout')}
@@ -90,6 +101,8 @@ export default function BillingLayout({ children, maxWidth = 'max-w-4xl' }) {
                     </span>
                 </div>
             </footer>
+
+            <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
         </ClientLayout>
     );
 }

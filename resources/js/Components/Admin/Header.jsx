@@ -3,7 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 
 export default function Header() {
     const { auth } = usePage().props;
-    const user = auth?.user || { name: 'Admin', email: 'admin@subsengine.id' };
+    const user = auth?.admin ?? auth?.user ?? { name: 'Admin', email: 'admin@subsengine.id' };
 
     const [currentMode, setCurrentMode] = useState(() => {
         if (typeof window !== 'undefined') {
