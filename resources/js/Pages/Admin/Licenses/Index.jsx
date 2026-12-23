@@ -11,8 +11,9 @@ const STATUS_BADGES = {
 
 export default function LicensesIndex({ licenses = {}, filters = {} }) {
     const { auth, flash } = usePage().props;
-    const isSuperAdmin = auth?.user?.is_superadmin ?? false;
-    const userPermissions = auth?.user?.permission_names || [];
+    const adminUser = auth?.admin ?? auth?.user;
+    const isSuperAdmin = adminUser?.is_superadmin ?? false;
+    const userPermissions = adminUser?.permission_names || [];
     const canEdit =
         isSuperAdmin ||
         userPermissions.includes('licenses.edit') ||
@@ -124,7 +125,17 @@ export default function LicensesIndex({ licenses = {}, filters = {} }) {
                                     items.map((lic) => (
                                         <tr key={lic.id}>
                                             <td className="font-monospace fw-bold text-gray-900">{lic.license_key}</td>
-                                            <td className="font-monospace">{lic.bound_domain}</td>
+                                            <td className="font-monospace">
+                                                <div>{lic.bound_domain}</div>
+                                                <span className="badge badge-light-secondary fs-8 mt-1">
+                                                    {(() => {
+                                                        const p = lic.subscription?.product;
+                                                        const text = [p?.short_description, ...(Array.isArray(p?.features) ? p.features : [])].join(' ');
+                                                        const multi = (p?.quota_limit && Number(p.quota_limit) > 1) || /(\d+\s*subdomain|multi[- ]?subdomain|wildcard)/i.test(text);
+                                                        return multi ? 'Multi-Subdomain' : 'Single Domain';
+                                                    })()}
+                                                </span>
+                                            </td>
                                             <td>
                                                 <div className="fw-bold">{lic.subscription?.client_name || '-'}</div>
                                                 <div className="text-muted fs-7">{lic.subscription?.product?.name || '-'}</div>
@@ -144,7 +155,7 @@ export default function LicensesIndex({ licenses = {}, filters = {} }) {
                                                     {lic.status === 'SUSPENDED' || lic.status === 'REVOKED' ? (
                                                         <button
                                                             type="button"
-                                                            className="btn btn-sm btn-light-success fw-bold"
+                                                            className="btn btn-sm btn-light-success rounded-none fw-bold"
                                                             onClick={() => handleStatusChange(lic, 'ACTIVE')}
                                                         >
                                                             Aktifkan Ulang
@@ -152,7 +163,7 @@ export default function LicensesIndex({ licenses = {}, filters = {} }) {
                                                     ) : (
                                                         <button
                                                             type="button"
-                                                            className="btn btn-sm btn-light-danger fw-bold"
+                                                            className="btn btn-sm btn-light-danger rounded-none fw-bold"
                                                             onClick={() => handleStatusChange(lic, 'SUSPENDED')}
                                                         >
                                                             Tangguhkan

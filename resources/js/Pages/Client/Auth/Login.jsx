@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { ArrowRight, KeyRound, Lock, UserPlus } from 'lucide-react';
 import ClientLayout from '../../../Layouts/ClientLayout';
 import {
@@ -10,11 +10,12 @@ import {
 } from '../../../Components/Client/Brutal';
 import { getPendingCheckout } from '../../../Utils/checkoutIntent';
 
-export default function Login({ canRegister = true, canDemoLogin = true }) {
+export default function Login({ canRegister = true }) {
     const [pendingCheckout, setPendingCheckout] = useState(null);
+    const { flash } = usePage().props;
 
     const { data, setData, post, processing, errors } = useForm({
-        email: '',
+        login: '',
         password: '',
         remember: false,
         redirect: '',
@@ -31,12 +32,6 @@ export default function Login({ canRegister = true, canDemoLogin = true }) {
     const handleSubmit = (e) => {
         e.preventDefault();
         post('/client/login');
-    };
-
-    const handleDemoPortal = () => {
-        router.post('/client/demo-login', {
-            redirect: pendingCheckout?.href || '',
-        });
     };
 
     return (
@@ -78,8 +73,14 @@ export default function Login({ canRegister = true, canDemoLogin = true }) {
                         }
                     >
                         <form onSubmit={handleSubmit} className="space-y-4">
+                            {flash?.success && (
+                                <div className="rounded-none border-2 border-[#111111] bg-[#ECFCCB] p-3 text-xs font-semibold text-[#111111]">
+                                    {flash.success}
+                                </div>
+                            )}
+
                             {pendingCheckout && (
-                                <div className="border-2 border-[#111111] bg-[#FDF8EE] p-3 text-xs font-medium text-[#111111]">
+                                <div className="rounded-none border-2 border-[#111111] bg-[#FDF8EE] p-3 text-xs font-medium text-[#111111]">
                                     <div className="mb-1 flex items-center gap-1.5 font-mono font-bold uppercase">
                                         <Lock className="h-3.5 w-3.5 stroke-[2.5]" />
                                         <span>Melanjutkan Checkout</span>
@@ -91,13 +92,14 @@ export default function Login({ canRegister = true, canDemoLogin = true }) {
                             )}
 
                             <BrutalInput
-                                label="Email"
-                                name="email"
-                                type="email"
-                                value={data.email}
-                                onChange={(e) => setData('email', e.target.value)}
-                                placeholder="billing@perusahaan.co.id"
-                                error={errors.email}
+                                label="Email atau Nomor WhatsApp / HP"
+                                name="login"
+                                type="text"
+                                autoComplete="username"
+                                value={data.login}
+                                onChange={(e) => setData('login', e.target.value)}
+                                placeholder="nama@domain.com atau 0852... / 628..."
+                                error={errors.login || errors.email}
                                 required
                             />
 
@@ -105,6 +107,7 @@ export default function Login({ canRegister = true, canDemoLogin = true }) {
                                 label="Password"
                                 name="password"
                                 type="password"
+                                autoComplete="current-password"
                                 value={data.password}
                                 onChange={(e) => setData('password', e.target.value)}
                                 placeholder="••••••••"
@@ -112,15 +115,24 @@ export default function Login({ canRegister = true, canDemoLogin = true }) {
                                 required
                             />
 
-                            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#111111]">
-                                <input
-                                    type="checkbox"
-                                    checked={data.remember}
-                                    onChange={(e) => setData('remember', e.target.checked)}
-                                    className="h-4 w-4 accent-[#111111]"
-                                />
-                                <span>Ingat sesi saya</span>
-                            </label>
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#111111]">
+                                    <input
+                                        type="checkbox"
+                                        checked={data.remember}
+                                        onChange={(e) => setData('remember', e.target.checked)}
+                                        className="h-4 w-4 accent-[#111111]"
+                                    />
+                                    <span>Ingat sesi saya</span>
+                                </label>
+
+                                <Link
+                                    href="/client/forgot-password"
+                                    className="text-xs font-bold text-[#111111] underline underline-offset-4 hover:text-[#4B5563]"
+                                >
+                                    Lupa Password?
+                                </Link>
+                            </div>
 
                             <BrutalButton
                                 type="submit"
@@ -134,31 +146,17 @@ export default function Login({ canRegister = true, canDemoLogin = true }) {
                             </BrutalButton>
                         </form>
 
-                        {(canRegister || canDemoLogin) && (
+                        {canRegister && (
                             <div className="mt-5 space-y-2.5 border-t-2 border-[#111111] pt-4">
-                                {canRegister && (
-                                    <BrutalButton
-                                        href="/client/register"
-                                        variant="neutral"
-                                        size="lg"
-                                        fullWidth
-                                    >
-                                        <UserPlus className="h-4 w-4 stroke-[2.3]" />
-                                        <span>Buat Akun Baru</span>
-                                    </BrutalButton>
-                                )}
-
-                                {canDemoLogin && (
-                                    <BrutalButton
-                                        type="button"
-                                        variant="success"
-                                        size="lg"
-                                        fullWidth
-                                        onClick={handleDemoPortal}
-                                    >
-                                        Masuk Demo Portal Klien
-                                    </BrutalButton>
-                                )}
+                                <BrutalButton
+                                    href="/client/register"
+                                    variant="neutral"
+                                    size="lg"
+                                    fullWidth
+                                >
+                                    <UserPlus className="h-4 w-4 stroke-[2.3]" />
+                                    <span>Buat Akun Baru</span>
+                                </BrutalButton>
                             </div>
                         )}
                     </BrutalCard>

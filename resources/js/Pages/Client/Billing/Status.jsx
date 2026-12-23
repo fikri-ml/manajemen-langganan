@@ -1,358 +1,324 @@
-import React, { useMemo, useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import React, { useState } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
+import GuestLayout from '../../../Layouts/Client/GuestLayout';
 import {
-    ArrowLeft,
-    Check,
-    CheckCircle2,
-    Copy,
-    KeyRound,
-    Loader2,
-    Terminal,
-    Webhook,
-} from 'lucide-react';
-import BillingLayout from '../../../Layouts/Client/BillingLayout';
-import { BrutalBadge, BrutalButton, BrutalCard } from '../../../Components/Client/Brutal';
+    BrutalBadge,
+    BrutalButton,
+    BrutalCard,
+} from '../../../Components/Client/Brutal';
 import { formatRupiah } from '../../../Utils/general';
 
-export default function Status({ order, canSimulatePayment = false }) {
-    const [copiedLicense, setCopiedLicense] = useState(false);
-    const [simulating, setSimulating] = useState(false);
+const STATUS_BADGE_MAP = {
+    PAID: { variant: 'lime', label: 'PAID' },
+    PENDING: { variant: 'amber', label: 'PENDING' },
+    CANCELLED: { variant: 'red', label: 'CANCELLED' },
+    EXPIRED: { variant: 'red', label: 'EXPIRED' },
+    FAILED: { variant: 'red', label: 'FAILED' },
+};
 
-    const isPaid = order.payment_status === 'PAID';
-    const completedUpTo = isPaid ? 4 : 0;
+export default function Status({ order }) {
+    const [copiedKey, setCopiedKey] = useState(false);
+    const [isRefreshing, setIsRefreshing] = useState(false);
 
-    const stages = useMemo(
-        () => [
-            {
-                step: 1,
-                title: '1. Verifikasi Pembayaran Webhook',
-                description:
-                    'Menerima callback pembayaran lunas dari gateway & validasi transaksi.',
-                meta: isPaid ? 'Webhook Event: invoice.paid' : 'Menunggu Pembayaran',
-            },
-            {
-                step: 2,
-                title: '2. Aktivasi Langganan Klien',
-                description:
-                    'Mengubah status langganan menjadi ACTIVE dan menghitung masa berlaku paket.',
-                meta: order.expires_at
-                    ? `Berlaku hingga: ${new Date(order.expires_at).toLocaleDateString('id-ID')}`
-                    : 'Status: PENDING',
-            },
-            {
-                step: 3,
-                title: '3. Binding Domain Target',
-                description:
-                    'Mengikat domain target ke record lisensi agar hanya domain terdaftar yang valid.',
-                meta: `Target: ${order.domain}`,
-            },
-            {
-                step: 4,
-                title: '4. Penerbitan License Key',
-                description:
-                    'Menerbitkan License Key unik untuk validasi endpoint /api/v1/license/verify.',
-                meta: order.license_key ? `License: ${order.license_key}` : 'Menunggu Aktivasi',
-            },
-        ],
-        [isPaid, order.domain, order.expires_at, order.license_key]
-    );
-
-    const handleCopyLicense = () => {
-        if (!order.license_key) return;
-        if (navigator?.clipboard) {
-            navigator.clipboard.writeText(order.license_key);
-        }
-        setCopiedLicense(true);
-        setTimeout(() => setCopiedLicense(false), 1800);
+    const paymentStatus = String(order?.payment_status || 'PENDING').toUpperCase();
+    const isPaid = paymentStatus === 'PAID';
+    const isPending = paymentStatus === 'PENDING';
+    const statusBadge = STATUS_BADGE_MAP[paymentStatus] || {
+        variant: 'neutral',
+        label: paymentStatus,
     };
 
-    const handleSimulatePaid = () => {
-        setSimulating(true);
-        router.post(
-            `/billing/status/${encodeURIComponent(order.invoice)}/simulate-paid`,
-            {},
-            {
-                preserveScroll: true,
-                onFinish: () => setSimulating(false),
-            }
-        );
+    const items = Array.isArray(order?.items) ? order.items : [];
+    const instructions = order?.payment_instructions || null;
+
+    const handleCopyKey = (keyText) => {
+        if (!keyText) return;
+        navigator.clipboard.writeText(keyText);
+        setCopiedKey(true);
+        setTimeout(() => setCopiedKey(false), 2000);
+    };
+
+    const handleRefreshStatus = () => {
+        setIsRefreshing(true);
+        router.reload({
+            only: ['order'],
+            onFinish: () => setIsRefreshing(false),
+        });
     };
 
     return (
-        <BillingLayout maxWidth="max-w-4xl">
-            <Head title={`Status Invoice ${order.invoice}`} />
+        <GuestLayout>
+            <Head title={`Status Invoice ${order?.invoice || ''}`} />
 
-            {/* Ringkasan Invoice */}
-            <BrutalCard className="mb-6" shadow="lg">
-                <div className="flex flex-col gap-3 border-b-2 border-[#111111] pb-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#111111]/70">
-                            STATUS INVOICE &amp; AKTIVASI
-                        </span>
-                        <h1 className="mt-1 font-mono text-xl font-bold tabular-nums text-[#111111] sm:text-2xl">
-                            {order.invoice}
-                        </h1>
-                    </div>
-                    <BrutalBadge
-                        variant={isPaid ? 'success' : 'warning'}
-                        className="self-start px-3 py-1.5 text-xs sm:self-center sm:text-sm"
-                    >
-                        {isPaid ? '✓ Lunas & Teraktivasi' : '⟳ Menunggu Pembayaran'}
-                    </BrutalBadge>
-                </div>
-
-                <div className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 md:grid-cols-4">
-                    <div className="border-2 border-[#111111] bg-[#FDF8EE] p-3">
-                        <div className="font-bold uppercase text-[#111111]/70">Klien</div>
-                        <div className="mt-1 font-bold text-[#111111]">{order.company_name}</div>
-                    </div>
-                    <div className="border-2 border-[#111111] bg-[#FDF8EE] p-3">
-                        <div className="font-bold uppercase text-[#111111]/70">Domain Target</div>
-                        <div className="mt-1 font-mono font-bold text-[#111111]">{order.domain}</div>
-                    </div>
-                    <div className="border-2 border-[#111111] bg-[#FDF8EE] p-3">
-                        <div className="font-bold uppercase text-[#111111]/70">Paket &amp; Siklus</div>
-                        <div className="mt-1 font-bold text-[#111111]">
-                            {order.plan_name} • {order.cycle_label}
-                        </div>
-                    </div>
-                    <div className="border-2 border-[#111111] bg-[#FDF8EE] p-3">
-                        <div className="font-bold uppercase text-[#111111]/70">Total Tagihan</div>
-                        <div className="mt-1 font-mono font-bold tabular-nums text-[#111111]">
-                            {formatRupiah(order.total_amount)}
-                        </div>
-                    </div>
-                </div>
-
-                {Array.isArray(order.items) && order.items.length > 0 && (
-                    <div className="mt-4 border-t-2 border-[#111111] pt-3">
-                        <div className="mb-2 font-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75">
-                            Rincian Item Invoice ({order.items.length})
-                        </div>
-                        <div className="space-y-1.5">
-                            {order.items.map((item) => (
-                                <div
-                                    key={item.id}
-                                    className="flex flex-wrap items-center justify-between gap-2 border border-[#111111] bg-[#FDF8EE] px-3 py-2 text-xs"
-                                >
-                                    <div>
-                                        <span className="font-bold text-[#111111]">
-                                            {item.product_name}
-                                        </span>{' '}
-                                        <span className="font-mono text-[#111111]/75">
-                                            ({item.duration_months} Bulan × {item.qty})
-                                        </span>
-                                        {item.license_key && (
-                                            <span className="ml-2 border border-[#111111] bg-[#7CE38B] px-1.5 py-0.5 font-mono text-[11px] font-bold">
-                                                {item.license_key}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <span className="font-mono font-bold tabular-nums text-[#111111]">
-                                        {formatRupiah(item.subtotal)}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
-            </BrutalCard>
-
-            {/* Instruksi Pembayaran & Simulasi Sandbox saat PENDING */}
-            {!isPaid && (
-                <BrutalCard className="mb-6" bg="bg-[#F5D547]/25" shadow="lg">
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="max-w-4xl mx-auto space-y-6">
+                {/* Header */}
+                <BrutalCard className="p-6 md:p-8 bg-white">
+                    <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 border-b-2 border-[#111111] pb-5">
                         <div>
-                            <h2 className="font-mono text-sm font-bold uppercase tracking-wider text-[#111111]">
-                                Instruksi Pembayaran ({order.payment_method_label})
-                            </h2>
-                            <p className="mt-1 text-xs font-medium text-[#111111]/85 sm:text-sm">
-                                {order.payment_instructions?.note ||
-                                    'Selesaikan pembayaran sesuai metode yang dipilih untuk mengaktifkan langganan dan License Key secara otomatis.'}
-                            </p>
-                            {order.payment_instructions?.account_number && (
-                                <p className="mt-2 font-mono text-xs font-bold text-[#111111]">
-                                    Rekening/VA: {order.payment_instructions.account_number}{' '}
-                                    {order.payment_instructions.account_holder
-                                        ? `(${order.payment_instructions.account_holder})`
-                                        : ''}
+                            <div className="font-mono text-xs font-bold uppercase tracking-widest text-[#6B7280] mb-1">
+                                Invoice Pembayaran
+                            </div>
+                            <h1 className="font-mono text-2xl md:text-3xl font-black text-[#111111] tracking-tight break-all">
+                                {order?.invoice}
+                            </h1>
+                            {order?.created_at && (
+                                <p className="font-mono text-xs text-[#6B7280] mt-1">
+                                    Dibuat pada {order.created_at}
                                 </p>
                             )}
                         </div>
 
-                        {canSimulatePayment && (
-                            <BrutalButton
-                                variant="success"
-                                size="md"
-                                onClick={handleSimulatePaid}
-                                disabled={simulating}
-                                className="shrink-0"
-                            >
-                                <CheckCircle2 className="h-4 w-4 stroke-[2.4]" />
-                                {simulating ? 'Memproses...' : 'Simulasi Bayar Lunas'}
-                            </BrutalButton>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <BrutalBadge variant={statusBadge.variant}>
+                                {statusBadge.label}
+                            </BrutalBadge>
+                            {isPending && (
+                                <BrutalButton
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={handleRefreshStatus}
+                                    disabled={isRefreshing}
+                                >
+                                    {isRefreshing ? 'Memeriksa...' : 'Cek Status'}
+                                </BrutalButton>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Client & Billing Metadata */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-5">
+                        <div>
+                            <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                                Klien / Tenant
+                            </div>
+                            <div className="font-bold text-[#111111] mt-1">
+                                {order?.company_name || '-'}
+                            </div>
+                            <div className="font-mono text-xs text-[#4B5563]">
+                                {order?.billing_email || '-'}
+                            </div>
+                        </div>
+
+                        <div>
+                            <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                                Target Domain
+                            </div>
+                            <div className="font-mono text-sm font-bold text-[#111111] mt-1 break-all">
+                                {order?.domain || '-'}
+                            </div>
+                        </div>
+
+                        <div>
+                            <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                                Metode Pembayaran
+                            </div>
+                            <div className="font-bold text-[#111111] mt-1">
+                                {order?.payment_method_label || '-'}
+                            </div>
+                            {order?.provider_reference && (
+                                <div className="font-mono text-xs text-[#4B5563] mt-0.5 break-all">
+                                    Ref: {order.provider_reference}
+                                </div>
+                            )}
+                        </div>
+
+                        {order?.paid_at && (
+                            <div>
+                                <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                                    Tanggal Lunas
+                                </div>
+                                <div className="font-mono text-sm font-bold text-[#111111] mt-1">
+                                    {order.paid_at}
+                                </div>
+                            </div>
+                        )}
+
+                        {order?.referral_code_used && (
+                            <div>
+                                <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                                    Kode Affiliate
+                                </div>
+                                <div className="font-mono text-sm font-bold text-[#111111] mt-1">
+                                    {order.referral_code_used}
+                                </div>
+                            </div>
                         )}
                     </div>
                 </BrutalCard>
-            )}
 
-            {/* 4 Tahap Progres Otomatis */}
-            <BrutalCard
-                className="mb-6"
-                shadow="lg"
-                padding="p-0"
-                header={
-                    <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-bold uppercase tracking-widest sm:text-sm">
-                            PIPELINE PROVISIONING &amp; LISENSI
-                        </span>
-                        <span className="font-mono text-xs font-bold tabular-nums">
-                            {isPaid ? '100%' : '25%'}
-                        </span>
-                    </div>
-                }
-            >
-                <div className="divide-y-2 divide-[#111111]">
-                    {stages.map((stage) => {
-                        const isDone = stage.step <= completedUpTo;
-                        const isCurrent = !isPaid && stage.step === 1;
+                {/* Pending Payment Instructions */}
+                {isPending && instructions && (
+                    <BrutalCard className="p-6 bg-[#FEFCE8]">
+                        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b-2 border-[#111111] pb-4 mb-4">
+                            <div>
+                                <div className="font-mono text-xs font-bold uppercase tracking-widest text-[#854D0E]">
+                                    Menunggu Pembayaran
+                                </div>
+                                <h2 className="text-lg font-black text-[#111111] mt-0.5">
+                                    {instructions.title || order?.payment_method_label || 'Instruksi Pembayaran'}
+                                </h2>
+                            </div>
+                            <div className="font-mono text-xl font-black text-[#111111]">
+                                {formatRupiah(order?.total_amount || 0)}
+                            </div>
+                        </div>
 
-                        let rowBg = 'bg-[#FFFFFF]';
-                        let iconBoxBg = 'bg-[#FDF8EE]';
-                        let badgeVariant = 'neutral';
-                        let badgeLabel = 'Menunggu';
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                            {instructions.account_number && (
+                                <div className="bg-white border-2 border-[#111111] p-3">
+                                    <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                                        Nomor Rekening / VA
+                                    </div>
+                                    <div className="font-mono text-base font-black text-[#111111] mt-1">
+                                        {instructions.account_number}
+                                    </div>
+                                </div>
+                            )}
+                            {instructions.account_holder && (
+                                <div className="bg-white border-2 border-[#111111] p-3">
+                                    <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                                        Atas Nama
+                                    </div>
+                                    <div className="font-bold text-base text-[#111111] mt-1">
+                                        {instructions.account_holder}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
 
-                        if (isDone) {
-                            rowBg = 'bg-[#7CE38B]/20';
-                            iconBoxBg = 'bg-[#7CE38B]';
-                            badgeVariant = 'success';
-                            badgeLabel = '✓ Selesai';
-                        } else if (isCurrent) {
-                            rowBg = 'bg-[#F5D547]/25';
-                            iconBoxBg = 'bg-[#F5D547]';
-                            badgeVariant = 'primary';
-                            badgeLabel = '⟳ Menunggu Bayar';
-                        }
+                        {instructions.note && (
+                            <p className="mt-4 text-sm font-medium text-[#111111] bg-white border-2 border-[#111111] p-3">
+                                {instructions.note}
+                            </p>
+                        )}
+                    </BrutalCard>
+                )}
 
-                        return (
-                            <div
-                                key={stage.step}
-                                className={`flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between ${rowBg}`}
-                            >
-                                <div className="flex items-start gap-3.5">
-                                    <div
-                                        className={`rounded-none flex h-10 w-10 shrink-0 items-center justify-center border-2 border-[#111111] font-mono text-sm font-bold tabular-nums ${iconBoxBg}`}
+                {/* Paid License Key */}
+                {isPaid && (
+                    <BrutalCard className="p-6 bg-[#ECFCCB]">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                            <div>
+                                <div className="font-mono text-xs font-bold uppercase tracking-widest text-[#3F6212]">
+                                    Pembayaran Lunas • Langganan {order?.subscription_status || 'ACTIVE'}
+                                </div>
+                                <h2 className="text-lg font-black text-[#111111] mt-0.5">
+                                    Lisensi Aktif
+                                </h2>
+                                {order?.expires_at && (
+                                    <p className="font-mono text-xs text-[#3F6212] mt-1">
+                                        Berlaku hingga{' '}
+                                        {new Date(order.expires_at).toLocaleDateString('id-ID', {
+                                            day: '2-digit',
+                                            month: 'short',
+                                            year: 'numeric',
+                                        })}
+                                    </p>
+                                )}
+                            </div>
+
+                            {order?.license_key && (
+                                <div className="flex items-center gap-2 bg-white border-2 border-[#111111] px-3 py-2">
+                                    <code className="font-mono text-sm font-black text-[#111111] select-all">
+                                        {order.license_key}
+                                    </code>
+                                    <BrutalButton
+                                        type="button"
+                                        variant="secondary"
+                                        onClick={() => handleCopyKey(order.license_key)}
                                     >
-                                        {isDone ? (
-                                            <Check className="h-5 w-5 stroke-[2.5]" />
-                                        ) : isCurrent ? (
-                                            <Loader2 className="h-5 w-5 animate-spin stroke-[2.4]" />
-                                        ) : (
-                                            stage.step
-                                        )}
-                                    </div>
-                                    <div>
-                                        <h3 className="text-sm font-bold text-[#111111] sm:text-base">
-                                            {stage.title}
-                                        </h3>
-                                        <p className="mt-0.5 text-xs font-medium text-[#111111]/80 sm:text-sm">
-                                            {stage.description}
-                                        </p>
-                                        <span className="mt-1.5 inline-block border border-[#111111] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[11px] font-bold">
-                                            {stage.meta}
-                                        </span>
-                                    </div>
+                                        {copiedKey ? 'Tersalin' : 'Salin'}
+                                    </BrutalButton>
                                 </div>
-
-                                <div className="self-start sm:self-center">
-                                    <BrutalBadge variant={badgeVariant}>{badgeLabel}</BrutalBadge>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-            </BrutalCard>
-
-            {/* Kartu Kredensial & License Key saat PAID */}
-            {isPaid && order.license_key && (
-                <BrutalCard
-                    className="mb-6"
-                    shadow="lg"
-                    header={
-                        <div className="flex items-center justify-between bg-[#7CE38B] -mx-5 -my-3.5 px-5 py-3.5 sm:-mx-6 sm:px-6">
-                            <span className="font-mono text-xs font-bold uppercase tracking-widest sm:text-sm">
-                                ✓ LISENSI &amp; KREDENSIAL SIAP DIGUNAKAN
-                            </span>
-                            <BrutalBadge variant="dark">{order.subscription_status}</BrutalBadge>
+                            )}
                         </div>
-                    }
-                >
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div className="border-2 border-[#111111] bg-[#FDF8EE] p-4">
-                            <div className="flex items-center gap-1.5 text-xs font-bold uppercase text-[#111111]/75">
-                                <KeyRound className="h-4 w-4 stroke-[2.2]" />
-                                <span>License Key Terbit</span>
-                            </div>
-                            <div className="mt-2 flex items-center justify-between gap-2">
-                                <span className="font-mono text-base font-bold tabular-nums text-[#111111]">
-                                    {order.license_key}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={handleCopyLicense}
-                                    className="rounded-none inline-flex cursor-pointer items-center gap-1 border-2 border-[#111111] bg-[#FFFFFF] px-2.5 py-1 text-xs font-bold hover:bg-[#F5D547]"
+                    </BrutalCard>
+                )}
+
+                {/* Cancelled / Expired / Failed Notice */}
+                {!isPending && !isPaid && (
+                    <BrutalCard className="p-6 bg-[#FEE2E2]">
+                        <div className="font-mono text-xs font-bold uppercase tracking-widest text-[#991B1B]">
+                            Status Invoice: {paymentStatus}
+                        </div>
+                        <p className="mt-1 text-sm font-semibold text-[#111111]">
+                            {order?.cancel_reason
+                                ? `Alasan: ${order.cancel_reason}`
+                                : 'Invoice ini tidak lagi aktif untuk pembayaran.'}
+                        </p>
+                    </BrutalCard>
+                )}
+
+                {/* Item & Total Summary */}
+                <BrutalCard className="p-6 bg-white">
+                    <h2 className="font-mono text-xs font-bold uppercase tracking-widest text-[#6B7280] mb-4">
+                        Ringkasan Item
+                    </h2>
+
+                    <div className="divide-y-2 divide-[#111111] border-t-2 border-b-2 border-[#111111]">
+                        {items.length > 0 ? (
+                            items.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
                                 >
-                                    {copiedLicense ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                                    <span>{copiedLicense ? 'Disalin' : 'Salin'}</span>
-                                </button>
+                                    <div>
+                                        <div className="font-bold text-[#111111]">
+                                            {item.product_name}
+                                        </div>
+                                        <div className="font-mono text-xs text-[#6B7280]">
+                                            Durasi {item.duration_months} Bulan • Qty {item.qty}
+                                        </div>
+                                    </div>
+                                    <div className="font-mono font-bold text-[#111111]">
+                                        {formatRupiah(item.subtotal)}
+                                    </div>
+                                </div>
+                            ))
+                        ) : (
+                            <div className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                                <div>
+                                    <div className="font-bold text-[#111111]">
+                                        {order?.plan_name || 'Paket Langganan'}
+                                    </div>
+                                    <div className="font-mono text-xs text-[#6B7280]">
+                                        Durasi {order?.cycle_label || '-'}
+                                    </div>
+                                </div>
+                                <div className="font-mono font-bold text-[#111111]">
+                                    {formatRupiah(order?.total_amount || 0)}
+                                </div>
                             </div>
-                        </div>
-
-                        <div className="border-2 border-[#111111] bg-[#FDF8EE] p-4">
-                            <div className="flex items-center gap-1.5 text-xs font-bold uppercase text-[#111111]/75">
-                                <Webhook className="h-4 w-4 stroke-[2.2]" />
-                                <span>Endpoint Validasi Lisensi</span>
-                            </div>
-                            <div className="mt-2 break-all font-mono text-xs font-bold text-[#111111]">
-                                POST /api/v1/license/verify
-                            </div>
-                        </div>
+                        )}
                     </div>
 
-                    <div className="mt-5">
-                        <BrutalButton href="/billing/portal" variant="primary" size="lg" fullWidth>
-                            <ArrowLeft className="h-4 w-4 stroke-[2.5]" />
-                            Masuk ke Portal Klien
-                        </BrutalButton>
+                    <div className="pt-4 flex items-center justify-between">
+                        <span className="font-mono text-sm font-bold uppercase tracking-wider text-[#111111]">
+                            Total Pembayaran
+                        </span>
+                        <span className="font-mono text-2xl font-black text-[#111111]">
+                            {formatRupiah(order?.total_amount || 0)}
+                        </span>
                     </div>
                 </BrutalCard>
-            )}
 
-            {/* Log Event Webhook */}
-            <div className="rounded-none border-2 border-[#111111] bg-[#111111] p-4 text-[#FDF8EE] shadow-[4px_4px_0px_#111111]">
-                <div className="mb-2.5 flex items-center gap-2 border-b border-[#FDF8EE]/25 pb-2 font-mono text-xs font-bold uppercase tracking-wider text-[#F5D547]">
-                    <Terminal className="h-4 w-4 stroke-[2.2]" />
-                    <span>Webhook Sync &amp; Provisioning Log</span>
-                </div>
-                <div className="space-y-1 font-mono text-xs tabular-nums">
-                    <p>
-                        [{order.created_at}] INFO  invoice.created id={order.invoice} method=&quot;{order.payment_method_label}&quot;
-                    </p>
-                    {isPaid && (
-                        <>
-                            <p className="text-[#7CE38B]">
-                                OK    payment.verified status=PAID
-                            </p>
-                            <p className="text-[#7CE38B]">
-                                OK    subscription.activated domain={order.domain}
-                            </p>
-                            <p className="text-[#F5D547]">
-                                DONE  license.issued key={order.license_key} status=ACTIVE
-                            </p>
-                        </>
-                    )}
+                {/* Navigation */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                    <Link
+                        href="/billing/portal"
+                        className="inline-flex items-center justify-center border-2 border-[#111111] bg-[#111111] text-white font-mono text-xs font-bold uppercase tracking-wider px-5 py-3 shadow-[4px_4px_0px_#000000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none transition-all rounded-none"
+                    >
+                        Kembali ke Portal Klien
+                    </Link>
+
+                    <Link
+                        href="/"
+                        className="inline-flex items-center justify-center border-2 border-[#111111] bg-white text-[#111111] font-mono text-xs font-bold uppercase tracking-wider px-5 py-3 shadow-[4px_4px_0px_#000000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none transition-all rounded-none"
+                    >
+                        Kembali ke Katalog
+                    </Link>
                 </div>
             </div>
-        </BillingLayout>
+        </GuestLayout>
     );
 }

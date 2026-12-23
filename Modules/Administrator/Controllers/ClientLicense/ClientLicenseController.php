@@ -19,7 +19,7 @@ class ClientLicenseController extends Controller
 
     public function index(Request $request): Response
     {
-        $user = $request->user();
+        $user = $request->user('admin');
         if ($user && ! $user->isSuperAdmin() && ! $user->hasPermissionTo('licenses.view') && ! $user->hasPermissionTo('licenses.read')) {
             abort(403, 'Anda tidak memiliki hak akses (licenses.view) untuk mengelola Lisensi.');
         }
@@ -35,7 +35,7 @@ class ClientLicenseController extends Controller
 
     public function updateStatus(Request $request, ClientLicense $license): RedirectResponse
     {
-        $user = $request->user();
+        $user = $request->user('admin');
         if ($user && ! $user->isSuperAdmin() && ! $user->hasPermissionTo('licenses.edit') && ! $user->hasPermissionTo('licenses.update')) {
             return redirect()->back()->with('error', 'Anda tidak memiliki hak akses (licenses.edit) untuk mengubah status lisensi.');
         }

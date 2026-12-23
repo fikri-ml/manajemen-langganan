@@ -95,13 +95,20 @@ class CheckoutService
     }
 
     /**
-     * Normalize domain string (strip protocol, path, trailing slashes).
+     * Normalize domain string (lowercase, strip scheme, credentials, port, path, trailing slashes/dots).
      */
     public function normalizeDomain(string $domain): string
     {
         $clean = trim(strtolower($domain));
         $clean = preg_replace('#^https?://#i', '', $clean);
         $clean = explode('/', $clean)[0] ?? $clean;
+        $clean = explode('?', $clean)[0] ?? $clean;
+        $clean = explode('#', $clean)[0] ?? $clean;
+        if (str_contains($clean, '@')) {
+            $clean = substr($clean, strrpos($clean, '@') + 1);
+        }
+        $clean = preg_replace('/:\d+$/', '', $clean);
+
         return rtrim($clean, '/.');
     }
 
@@ -263,7 +270,7 @@ class CheckoutService
                         'title' => $method->name,
                         'account_number' => $method->account_number,
                         'account_holder' => $method->account_holder,
-                        'note' => 'Mode Sandbox: Gunakan tombol Simulasi Tandai Lunas untuk menguji aktivasi otomatis.',
+                        'note' => 'Silakan selesaikan pembayaran sesuai instruksi di atas. Status akan diperbarui otomatis setelah pembayaran terverifikasi.',
                     ],
                 ]);
             }
@@ -362,7 +369,7 @@ class CheckoutService
                         'title' => $method->name,
                         'account_number' => $method->account_number,
                         'account_holder' => $method->account_holder,
-                        'note' => 'Mode Sandbox: Gunakan tombol Simulasi Tandai Lunas untuk menguji aktivasi otomatis.',
+                        'note' => 'Silakan selesaikan pembayaran sesuai instruksi di atas. Status akan diperbarui otomatis setelah pembayaran terverifikasi.',
                     ],
                 ]);
             }
@@ -523,7 +530,7 @@ class CheckoutService
                         'title' => $method->name,
                         'account_number' => $method->account_number,
                         'account_holder' => $method->account_holder,
-                        'note' => 'Mode Sandbox: Gunakan tombol Simulasi Tandai Lunas untuk menyelesaikan perpanjangan.',
+                        'note' => 'Silakan selesaikan pembayaran perpanjangan sesuai instruksi di atas. Status akan diperbarui otomatis setelah pembayaran terverifikasi.',
                     ],
                 ]);
             }

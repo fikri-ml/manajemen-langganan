@@ -124,7 +124,6 @@ class CheckoutController extends Controller
 
         return Inertia::render('Client/Billing/Status', [
             'invoice' => $transaction->transaction_number,
-            'canSimulatePayment' => app()->environment(['local', 'testing', 'staging']),
             'order' => [
                 'invoice' => $transaction->transaction_number,
                 'payment_status' => $transaction->payment_status,
@@ -137,41 +136,15 @@ class CheckoutController extends Controller
                 'payment_method_label' => $transaction->paymentMethod?->name ?? $transaction->payment_provider_id ?? '-',
                 'total_amount' => (float) $transaction->total_amount,
                 'payment_instructions' => $transaction->payment_instructions,
+                'provider_reference' => $transaction->provider_reference,
                 'license_key' => $license?->license_key,
                 'expires_at' => $subscription?->expires_at?->toIso8601String(),
-                'webhook_endpoint' => $subscription?->target_domain
-                    ? "https://{$subscription->target_domain}/api/billing/webhook"
-                    : null,
+                'paid_at' => $transaction->paid_at?->format('d M Y, H:i') ? $transaction->paid_at->format('d M Y, H:i') . ' WIB' : null,
+                'cancel_reason' => $transaction->cancel_reason,
                 'created_at' => $transaction->created_at?->format('d M Y, H:i') . ' WIB',
                 'referral_code_used' => $transaction->referral_code_used,
                 'items' => $orderItems,
             ],
         ]);
-    }
-
-    /**
-     * Sandbox-only helper to mark invoice as PAID and trigger automatic activation.
-     */
-    public function simulatePaid(Request $request, string $invoice): RedirectResponse
-    {
-        $user = $request->user();
-        abort_unless($user, 401, 'Silakan login terlebih dahulu untuk melanjutkan proses checkout.');
-
-        if (! app()->environment(['local', 'testing', 'staging'])) {
-            abort(403, 'Simulasi pembayaran hanya tersedia di mode local/sandbox.');
-        }
-
-        $transaction = Transaction::query()
-            ->with('clientSubscription')
-            ->where('transaction_number', $invoice)
-            ->firstOrFail();
-
-        if (! $user->isSuperAdmin() && $transaction->donor_id !== $user->id && $transaction->clientSubscription?->user_id !== $user->id) {
-            abort(403, 'Anda tidak memiliki akses ke invoice ini.');
-        }
-
-        $this->checkoutService->activateSubscriptionFromTransaction($transaction);
-
-        return redirect()->back()->with('success', 'Pembayaran berhasil disimulasikan lunas. Langganan & License Key aktif.');
     }
 }

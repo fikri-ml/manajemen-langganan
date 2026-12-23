@@ -8,10 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Transaction extends Model
 {
-    use HasFactory, HasUlids;
+    use HasFactory, HasUlids, SoftDeletes;
 
     protected $fillable = [
         'transaction_number',
@@ -34,6 +35,8 @@ class Transaction extends Model
         'provider_payload',
         'payment_instructions',
         'paid_at',
+        'cancelled_at',
+        'cancel_reason',
         'expired_at',
         'notes',
     ];
@@ -47,6 +50,7 @@ class Transaction extends Model
         'provider_payload' => 'array',
         'payment_instructions' => 'array',
         'paid_at' => 'datetime',
+        'cancelled_at' => 'datetime',
         'expired_at' => 'datetime',
     ];
 

@@ -9,12 +9,14 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Client\AffiliateService;
 use App\Services\Client\CartService;
+use App\Services\Client\ClientPasswordResetService;
 use App\Services\Client\RegistrationOtpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,7 +26,8 @@ class ClientAuthController extends Controller
     public function __construct(
         protected CartService $cartService,
         protected AffiliateService $affiliateService,
-        protected RegistrationOtpService $registrationOtpService
+        protected RegistrationOtpService $registrationOtpService,
+        protected ClientPasswordResetService $passwordResetService
     ) {}
     /**
      * Show client login page.
@@ -33,7 +36,6 @@ class ClientAuthController extends Controller
     {
         return Inertia::render('Client/Auth/Login', [
             'canRegister' => true,
-            'canDemoLogin' => app()->environment(['local', 'testing', 'staging']),
         ]);
     }
 
@@ -70,38 +72,44 @@ class ClientAuthController extends Controller
         }
 
         return Inertia::render('Client/Auth/Register', [
-            'canDemoLogin' => app()->environment(['local', 'testing', 'staging']),
             'pendingOtp' => $pendingOtp,
         ]);
     }
 
     /**
-     * Quick-entry demo login for local/sandbox templating.
+     * Authenticate client/member user via email or normalized phone number.
      */
-    public function demoLogin(Request $request): RedirectResponse
+    public function login(Request $request): RedirectResponse
     {
-        if (Auth::guard('web')->check()) {
-            return redirect()->intended($this->resolvePostLoginRedirect($request));
-        }
+        $rawLogin = trim((string) ($request->input('login') ?? $request->input('email') ?? ''));
+        $request->merge(['login' => $rawLogin]);
 
-        if (! app()->environment(['local', 'testing', 'staging'])) {
-            abort(403, 'Demo login hanya tersedia di mode local/sandbox.');
-        }
-
-        $user = User::firstOrCreate(
-            ['email' => 'demo.client@subsengine.test'],
-            [
-                'name' => 'PT Maju Karya Digital',
-                'password' => 'demo-client-password',
-                'role' => 'Member',
-                'status' => 'Active',
-            ]
-        );
+        $credentials = $request->validate([
+            'login' => 'required|string|max:255',
+            'password' => 'required|string',
+        ], [
+            'login.required' => 'Email atau nomor HP wajib diisi.',
+            'password.required' => 'Password wajib diisi.',
+        ]);
 
         $guestSessionId = $request->session()->getId();
+        $user = $this->passwordResetService->resolveUserByLogin($credentials['login']);
 
-        Auth::guard('web')->login($user);
+        if (! $user || ! Hash::check($credentials['password'], (string) $user->password)) {
+            throw ValidationException::withMessages([
+                'login' => 'Email/nomor HP atau password tidak sesuai.',
+            ]);
+        }
+
+        if (method_exists($user, 'isActive') && ! $user->isActive()) {
+            throw ValidationException::withMessages([
+                'login' => 'Akun Anda sedang dinonaktifkan.',
+            ]);
+        }
+
+        Auth::guard('web')->login($user, $request->boolean('remember'));
         $request->session()->regenerate();
+
         $this->cartService->mergeGuestCartToUser($guestSessionId, $user);
         $this->affiliateService->ensureForUser($user);
         $this->linkGuestSubscriptionsToUser($user);
@@ -110,42 +118,72 @@ class ClientAuthController extends Controller
     }
 
     /**
-     * Authenticate client/member user.
+     * Show forgot password request form for client accounts.
      */
-    public function login(Request $request): RedirectResponse
+    public function showForgotPasswordForm(): Response
     {
-        $credentials = $request->validate([
-            'email' => 'required|email',
-            'password' => 'required|string',
+        return Inertia::render('Client/Auth/ForgotPassword');
+    }
+
+    /**
+     * Dispatch password reset verification code via email or WhatsApp.
+     */
+    public function sendPasswordResetCode(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'login' => 'required|string|max:255',
+            'channel' => 'nullable|in:email,whatsapp',
         ], [
-            'email.required' => 'Email wajib diisi.',
-            'email.email' => 'Format email tidak valid.',
-            'password.required' => 'Password wajib diisi.',
+            'login.required' => 'Email atau nomor WhatsApp / HP wajib diisi.',
         ]);
 
-        $guestSessionId = $request->session()->getId();
+        $this->passwordResetService->requestReset(
+            $validated['login'],
+            $validated['channel'] ?? null
+        );
 
-        if (! Auth::guard('web')->attempt($credentials, $request->boolean('remember'))) {
-            throw ValidationException::withMessages([
-                'email' => 'Email atau password tidak sesuai.',
-            ]);
-        }
+        return redirect()
+            ->route('client.password.reset', ['login' => trim($validated['login'])])
+            ->with('success', 'Jika akun ditemukan, kode verifikasi reset password telah dikirim.');
+    }
 
-        $user = Auth::guard('web')->user();
-        if ($user && method_exists($user, 'isActive') && ! $user->isActive()) {
-            Auth::guard('web')->logout();
-            throw ValidationException::withMessages([
-                'email' => 'Akun Anda sedang dinonaktifkan.',
-            ]);
-        }
+    /**
+     * Show password reset form for client accounts.
+     */
+    public function showResetPasswordForm(Request $request): Response
+    {
+        return Inertia::render('Client/Auth/ResetPassword', [
+            'initialLogin' => (string) $request->query('login', ''),
+        ]);
+    }
 
-        $request->session()->regenerate();
+    /**
+     * Verify reset code and update client password.
+     */
+    public function resetPassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'login' => 'required|string|max:255',
+            'code' => 'required|digits:6',
+            'password' => 'required|string|min:8|confirmed',
+        ], [
+            'login.required' => 'Email atau nomor WhatsApp / HP wajib diisi.',
+            'code.required' => 'Kode verifikasi 6 digit wajib diisi.',
+            'code.digits' => 'Kode verifikasi harus terdiri dari 6 digit angka.',
+            'password.required' => 'Password baru wajib diisi.',
+            'password.min' => 'Password baru minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi password tidak cocok.',
+        ]);
 
-        $this->cartService->mergeGuestCartToUser($guestSessionId, $user);
-        $this->affiliateService->ensureForUser($user);
-        $this->linkGuestSubscriptionsToUser($user);
+        $this->passwordResetService->resetPassword(
+            $validated['login'],
+            $validated['code'],
+            $validated['password']
+        );
 
-        return redirect()->intended($this->resolvePostLoginRedirect($request));
+        return redirect()
+            ->route('client.login')
+            ->with('success', 'Password berhasil diperbarui. Silakan masuk dengan password baru Anda.');
     }
 
     /**

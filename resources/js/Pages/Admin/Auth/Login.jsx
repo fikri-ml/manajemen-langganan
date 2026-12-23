@@ -1,7 +1,8 @@
 import React from 'react';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 
 export default function Login() {
+    const { flash } = usePage().props;
     const { data, setData, post, processing, errors } = useForm({
         email: '',
         password: '',
@@ -54,6 +55,17 @@ export default function Login() {
                                     </div>
                                 </div>
 
+                                {/* Success Banner */}
+                                {flash?.success && (
+                                    <div className="alert alert-success d-flex align-items-center p-4 mb-5">
+                                        <i className="ki-outline ki-check-circle fs-2 me-3 text-success"></i>
+                                        <div className="d-flex flex-column">
+                                            <span className="fw-bold fs-7">Berhasil</span>
+                                            <span className="fs-8">{flash.success}</span>
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* General Error Banner */}
                                 {Object.keys(errors).length > 0 && (
                                     <div className="alert alert-danger d-flex align-items-center p-4 mb-5">
@@ -86,6 +98,9 @@ export default function Login() {
                                 <div className="fv-row mb-8">
                                     <div className="d-flex flex-stack mb-2">
                                         <label className="form-label fw-bold text-gray-900 fs-6 mb-0">Password</label>
+                                        <Link href="/dns-admin/forgot-password" className="link-primary fs-7 fw-semibold">
+                                            Lupa password?
+                                        </Link>
                                     </div>
                                     <input
                                         type="password"

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Administrator\Controllers\Auth\AdminPasswordResetController;
 use Modules\Administrator\Controllers\Auth\AuthController;
 use Modules\Administrator\Controllers\Menu\MenuController;
 use Modules\Administrator\Controllers\Role\RoleController;
@@ -16,6 +17,16 @@ Route::prefix('dns-admin')->group(function () {
     Route::middleware('guest:admin')->group(function () {
         Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
         Route::post('/login', [AuthController::class, 'login']);
+        Route::get('/forgot-password', [AdminPasswordResetController::class, 'showLinkRequestForm'])
+            ->name('admin.password.request');
+        Route::post('/forgot-password', [AdminPasswordResetController::class, 'sendResetLinkEmail'])
+            ->middleware('throttle:5,1')
+            ->name('admin.password.email');
+        Route::get('/reset-password/{token}', [AdminPasswordResetController::class, 'showResetForm'])
+            ->name('admin.password.reset');
+        Route::post('/reset-password', [AdminPasswordResetController::class, 'reset'])
+            ->middleware('throttle:10,1')
+            ->name('admin.password.update');
     });
 
     Route::middleware(['auth:admin', 'admin.access'])->group(function () {
@@ -64,7 +75,20 @@ Route::prefix('dns-admin')->group(function () {
         // Subscription Invoices & Transactions Routes
         Route::get('/transactions', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'index'])->name('admin.transactions.index');
         Route::match(['get', 'post'], '/transactions/search', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'index'])->name('admin.transactions.search');
+        Route::get('/transactions/{transaction}', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'show'])->name('admin.transactions.show');
         Route::post('/transactions/{transaction}/mark-paid', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'markPaid'])->name('admin.transactions.mark-paid');
+        Route::post('/transactions/{transaction}/cancel', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'cancel'])->name('admin.transactions.cancel');
+        Route::delete('/transactions/{transaction}', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'destroy'])->name('admin.transactions.destroy');
+        Route::post('/transactions/{transaction}/restore', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'restore'])->name('admin.transactions.restore');
+
+        // Canonical /invoices alias routes
+        Route::get('/invoices', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'index'])->name('admin.invoices.index');
+        Route::match(['get', 'post'], '/invoices/search', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'index'])->name('admin.invoices.search');
+        Route::get('/invoices/{transaction}', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'show'])->name('admin.invoices.show');
+        Route::post('/invoices/{transaction}/mark-paid', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'markPaid'])->name('admin.invoices.mark-paid');
+        Route::post('/invoices/{transaction}/cancel', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'cancel'])->name('admin.invoices.cancel');
+        Route::delete('/invoices/{transaction}', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'destroy'])->name('admin.invoices.destroy');
+        Route::post('/invoices/{transaction}/restore', [\Modules\Administrator\Controllers\Transaction\TransactionController::class, 'restore'])->name('admin.invoices.restore');
 
         // Affiliate Payout Review Routes
         Route::get('/affiliate-payouts', [\Modules\Administrator\Controllers\AffiliatePayout\AffiliatePayoutController::class, 'index'])->name('admin.affiliate-payouts.index');

@@ -15,7 +15,17 @@ Route::get('/', [CatalogController::class, 'index'])->name('client.catalog');
 Route::get('/catalog/{slug}', [CatalogController::class, 'show'])->name('client.catalog.show');
 
 Route::get('/client/login', [ClientAuthController::class, 'showLoginForm'])->name('client.login');
-Route::post('/client/login', [ClientAuthController::class, 'login'])->name('client.login.store');
+Route::post('/client/login', [ClientAuthController::class, 'login'])
+    ->middleware('throttle:10,1')
+    ->name('client.login.store');
+Route::get('/client/forgot-password', [ClientAuthController::class, 'showForgotPasswordForm'])->name('client.password.request');
+Route::post('/client/forgot-password', [ClientAuthController::class, 'sendPasswordResetCode'])
+    ->middleware('throttle:5,1')
+    ->name('client.password.email');
+Route::get('/client/reset-password', [ClientAuthController::class, 'showResetPasswordForm'])->name('client.password.reset');
+Route::post('/client/reset-password', [ClientAuthController::class, 'resetPassword'])
+    ->middleware('throttle:10,1')
+    ->name('client.password.update');
 Route::get('/client/register', [ClientAuthController::class, 'showRegisterForm'])->name('client.register');
 Route::post('/client/register', [ClientAuthController::class, 'register'])->name('client.register.store');
 Route::post('/client/register/request-otp', [ClientAuthController::class, 'requestRegisterOtp'])
@@ -27,7 +37,6 @@ Route::post('/client/register/resend-otp', [ClientAuthController::class, 'resend
 Route::post('/client/register/verify-otp', [ClientAuthController::class, 'verifyRegisterOtp'])
     ->middleware('throttle:10,1')
     ->name('client.register.verify-otp');
-Route::post('/client/demo-login', [ClientAuthController::class, 'demoLogin'])->name('client.demo-login');
 
 Route::get('/billing/login', fn () => redirect()->route('client.login'));
 Route::get('/billing/register', fn () => redirect()->route('client.register'));
@@ -44,7 +53,6 @@ Route::middleware('auth:web')->group(function () {
     Route::get('/billing/checkout', [CheckoutController::class, 'index'])->name('client.billing.checkout');
     Route::post('/billing/checkout', [CheckoutController::class, 'store'])->name('client.billing.checkout.store');
     Route::get('/billing/status/{invoice}', [CheckoutController::class, 'status'])->name('client.billing.status');
-    Route::post('/billing/status/{invoice}/simulate-paid', [CheckoutController::class, 'simulatePaid'])->name('client.billing.simulate-paid');
 
     Route::post('/billing/logout', [ClientAuthController::class, 'logout'])->name('client.logout');
     Route::get('/billing/portal', [PortalController::class, 'index'])->name('client.billing.portal');
